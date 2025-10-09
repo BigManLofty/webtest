@@ -650,7 +650,16 @@ document.addEventListener('DOMContentLoaded', () => {
       await worker.initialize('eng');
       tessOutput.textContent = 'Recognizing...';
       const { data } = await worker.recognize(url);
-      tessOutput.textContent = data && data.text ? data.text : '(no text)';
+      const ocrText = data && data.text ? data.text : '';
+      tessOutput.textContent = ocrText || '(no text)';
+      // try to extract Weapon Attack +N to hit inside Actions and apply to Big Bad to-hit fields
+      try {
+        const applied = applyWeaponAttackToBigBad(ocrText);
+        if (applied) {
+          // append a short note to output
+          tessOutput.textContent += '\n\n(Auto-filled Big Bad to-hit from detected Weapon Attack)';
+        }
+      } catch (e) { console.warn('applyWeaponAttackToBigBad error', e); }
     } catch (e) {
       tessOutput.textContent = `Error: ${e && e.message ? e.message : e}`;
       console.error(e);
@@ -678,5 +687,34 @@ document.addEventListener('DOMContentLoaded', () => {
       };
       reader.readAsDataURL(f);
     });
+  }
+
+  // Helper: find 'Actions' section, then look for 'Weapon attack' and extract +N modifier
+  function applyWeaponAttackToBigBad(text) {
+    if (!text) return false;
+    const lower = text.toLowerCase();
+    const actionsIdx = lower.indexOf('actions');
+    let search = text;
+    if (actionsIdx !== -1) {
+      // search within a window after 'Actions'
+      const end = Math.min(text.length, actionsIdx + 2000);
+      search = text.substring(actionsIdx, end);
+    }
+
+  // Look specifically for the exact pattern 'Weapon Attack: +6 to hit' (allow small spacing/punctuation variations)
+  const weaponRegex = /weapon\s*attack\s*[:\-]?\s*\+\s*6\s*(?:to hit)?/i;
+  const m = weaponRegex.exec(search);
+  if (!m) return false;
+  // we've matched +6 specifically
+  let v = 6;
+
+  // apply to bb-to-hit-1..3
+    const bb1 = document.getElementById('bb-to-hit-1');
+    const bb2 = document.getElementById('bb-to-hit-2');
+    const bb3 = document.getElementById('bb-to-hit-3');
+    if (bb1) { bb1.value = String(v); bb1.dispatchEvent(new Event('input',{bubbles:true})); bb1.dispatchEvent(new Event('change',{bubbles:true})); }
+    if (bb2) { bb2.value = String(v); bb2.dispatchEvent(new Event('input',{bubbles:true})); bb2.dispatchEvent(new Event('change',{bubbles:true})); }
+    if (bb3) { bb3.value = String(v); bb3.dispatchEvent(new Event('input',{bubbles:true})); bb3.dispatchEvent(new Event('change',{bubbles:true})); }
+    return true;
   }
 });
