@@ -622,4 +622,61 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     });
   }
+
+  // --- Minimal Tesseract spot (uses CDN, no build) ---
+  const tessUrlInput = document.getElementById('tess-url');
+  const tessRunBtn = document.getElementById('tess-run');
+  const tessFileInput = document.getElementById('tess-file');
+  const tessFileRunBtn = document.getElementById('tess-file-run');
+  const tessSampleBtn = document.getElementById('tess-sample');
+  const tessOutput = document.getElementById('tess-output');
+
+  async function runTesseractOnUrl(url) {
+    if (!url) { tessOutput.textContent = 'Please provide an image URL.'; return; }
+    tessOutput.textContent = 'Loading tesseract.js...';
+    // load tesseract if not present
+    if (typeof Tesseract === 'undefined') {
+      await new Promise((res, rej) => {
+        const s = document.createElement('script');
+        s.src = 'https://unpkg.com/tesseract.js@v2.1.5/dist/tesseract.min.js';
+        s.onload = res; s.onerror = rej; document.head.appendChild(s);
+      });
+    }
+    tessOutput.textContent = 'Creating worker...';
+    const worker = Tesseract.createWorker({ logger: m => { tessOutput.textContent = `${m.status} ${m.progress?Math.round(m.progress*100)+'%':''}`; } });
+    try {
+      await worker.load();
+      await worker.loadLanguage('eng');
+      await worker.initialize('eng');
+      tessOutput.textContent = 'Recognizing...';
+      const { data } = await worker.recognize(url);
+      tessOutput.textContent = data && data.text ? data.text : '(no text)';
+    } catch (e) {
+      tessOutput.textContent = `Error: ${e && e.message ? e.message : e}`;
+      console.error(e);
+    } finally {
+      try { await worker.terminate(); } catch (e) { /* ignore */ }
+    }
+  }
+
+  tessRunBtn && tessRunBtn.addEventListener('click', () => runTesseractOnUrl(tessUrlInput && tessUrlInput.value ? tessUrlInput.value.trim() : ''));
+  tessSampleBtn && tessSampleBtn.addEventListener('click', () => {
+    const sample = 'https://tesseract.projectnaptha.com/img/eng_bw.png';
+    if (tessUrlInput) tessUrlInput.value = sample;
+    runTesseractOnUrl(sample);
+  });
+
+  // handle file upload -> read as data URL and OCR
+  if (tessFileRunBtn && tessFileInput) {
+    tessFileRunBtn.addEventListener('click', () => {
+      const f = tessFileInput.files && tessFileInput.files[0];
+      if (!f) { tessOutput.textContent = 'Please choose a file first.'; return; }
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const dataUrl = e.target.result;
+        runTesseractOnUrl(dataUrl);
+      };
+      reader.readAsDataURL(f);
+    });
+  }
 });

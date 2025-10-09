@@ -33,6 +33,23 @@
                 <ul id="dice-history" class="dice-history" aria-live="polite"></ul>
             </div>
         </section>
+        <!-- OCR Spot: minimal UI to run Tesseract.js -->
+        <section id="ocr-spot">
+            <h2>OCR (Tesseract)</h2>
+            <p>Quick test area to run Tesseract.js on an image URL.</p>
+            <div class="ocr-spot-controls">
+                <label for="tess-url">Image URL:
+                    <input id="tess-url" type="url" placeholder="https://.../image.png">
+                </label>
+                <label for="tess-file">Or upload file:
+                    <input id="tess-file" type="file" accept="image/*">
+                </label>
+                <button id="tess-run">Run OCR</button>
+                <button id="tess-file-run">Upload & Read</button>
+                <button id="tess-sample">Use sample</button>
+            </div>
+            <pre id="tess-output" class="ocr-output">(OCR output will appear here)</pre>
+        </section>
         <section id="big-bad">
             <h2>Big Bad</h2>
             <p>Huge, powerful monsters — the bosses of the simulation.</p>
