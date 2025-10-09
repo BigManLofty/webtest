@@ -1,0 +1,205 @@
+/* Palette: dark blue, silver, crimson */
+:root {
+  --dark-blue: #0b3d91; /* deep royal blue */
+  --silver: #c0c0c0;    /* silver */
+  --crimson: #dc143c;   /* crimson */
+}
+
+html, body {
+  height: 100%;
+}
+
+body {
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+  line-height: 1.4;
+  margin: 0;
+  padding: 0 1rem;
+  background: linear-gradient(180deg, #071131 0%, var(--dark-blue) 60%);
+  color: var(--silver);
+}
+
+header {
+  background: linear-gradient(90deg, var(--dark-blue), var(--crimson));
+  color: var(--silver);
+  padding: 2rem 1rem;
+  text-align: center;
+}
+
+header h1 { margin: 0 0 .25rem 0; font-size: 2rem; }
+header p { margin: 0; opacity: 0.95 }
+
+main { max-width: 900px; margin: 2rem auto; }
+
+section {
+  background: rgba(255,255,255,0.04);
+  border: 1px solid rgba(192,192,192,0.08);
+  border-radius: 8px;
+  padding: 1rem;
+  margin-bottom: 1rem;
+  box-shadow: 0 1px 3px rgba(2,6,23,0.12);
+}
+
+section h2 {
+  margin: 0 0 .5rem 0;
+  color: var(--crimson);
+}
+
+p { color: rgba(192,192,192,0.95); }
+
+/* Utility */
+.container { padding: 0 0.5rem; }
+
+/* Dice roller styles */
+.dice-controls {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  margin-bottom: 0.75rem;
+}
+
+select#dice-select {
+  padding: 0.4rem 0.6rem;
+  border-radius: 6px;
+  border: 1px solid rgba(255,255,255,0.08);
+  background: rgba(255,255,255,0.02);
+  color: var(--silver);
+}
+
+button#roll-btn {
+  padding: 0.45rem 0.8rem;
+  border-radius: 6px;
+  border: none;
+  background: var(--crimson);
+  color: white;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+button#roll-btn:hover { opacity: 0.95 }
+
+.dice-display { display: flex; gap: 1rem; align-items: center; }
+
+.dice-result {
+  min-width: 72px;
+  height: 72px;
+  display: grid;
+  place-items: center;
+  font-size: 1.7rem;
+  font-weight: 700;
+  border-radius: 8px;
+  background: linear-gradient(180deg, rgba(255,255,255,0.04), rgba(255,255,255,0.02));
+  border: 1px solid rgba(255,255,255,0.06);
+  color: var(--silver);
+}
+
+.dice-result.pulse {
+  animation: pulse 360ms ease-in-out;
+}
+
+@keyframes pulse {
+  0% { transform: scale(0.96); }
+  50% { transform: scale(1.06); }
+  100% { transform: scale(1); }
+}
+
+.dice-history { list-style: none; margin: 0; padding: 0; color: rgba(192,192,192,0.9); }
+.dice-history li { font-size: 0.9rem; padding: 0.08rem 0 }
+
+/* Big Bad (three fixed d20 generators) */
+.bb-generators {
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-top: 1rem;
+}
+
+.bb-dice {
+  flex: 1 1 220px;
+  background: rgba(255,255,255,0.02);
+  border: 1px solid rgba(255,255,255,0.04);
+  padding: 0.75rem;
+  border-radius: 8px;
+}
+
+.bb-dice h3 { margin: 0 0 0.5rem 0; color: var(--silver); font-size: 1.05rem }
+.bb-dice-row { display: flex; gap: 0.6rem; align-items: center; margin-bottom: 0.5rem }
+.bb-result {
+  min-width: 56px;
+  height: 56px;
+  display: grid;
+  place-items: center;
+  font-size: 1.25rem;
+  font-weight: 700;
+  border-radius: 6px;
+  background: rgba(255,255,255,0.02);
+  border: 1px solid rgba(255,255,255,0.06);
+  color: var(--silver);
+}
+.bb-roll-btn {
+  padding: 0.45rem 0.7rem;
+  border-radius: 6px;
+  border: none;
+  background: var(--dark-blue);
+  color: white;
+  cursor: pointer;
+  font-weight: 600;
+}
+.bb-history { list-style: none; margin: 0; padding: 0; color: rgba(192,192,192,0.85); max-height: 140px; overflow: auto }
+.bb-history li { font-size: 0.9rem; padding: 0.08rem 0 }
+
+/* Damage roller inside Big Bad */
+.bb-damage { margin-top: 1rem; padding-top: 0.5rem; border-top: 1px dashed rgba(255,255,255,0.03) }
+.bb-damage-controls { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin-bottom: 0.6rem }
+.bb-damage-controls label { color: var(--silver); font-size: 0.95rem }
+.bb-damage-controls select, .bb-damage-controls input { padding: 0.35rem 0.5rem; border-radius: 6px; border: 1px solid rgba(255,255,255,0.06); background: rgba(255,255,255,0.02); color: var(--silver) }
+#bb-damage-count { width: 72px }
+/* bonus input styling */
+#bb-damage-bonus-1, #bb-damage-bonus-2, #bb-damage-bonus-3 { width: 72px }
+
+.bb-damage-output { display: flex; gap: 0.75rem; align-items: flex-start }
+.bb-damage-details { color: rgba(192,192,192,0.9); font-size: 0.95rem }
+
+/* reuse .bb-result style for damage result */
+.bb-damage .bb-result { min-width: 56px; height: 56px }
+
+/* Plus to Hit inputs */
+.bb-to-hit { margin-top: 0.75rem; }
+.bb-to-hit-controls { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap }
+.bb-to-hit-controls label { display: flex; gap: 0.4rem; align-items: center; color: var(--silver); font-size: 0.95rem }
+.bb-to-hit-controls input[type="number"] { width: 90px; padding: 0.35rem 0.5rem; border-radius: 6px; border: 1px solid rgba(255,255,255,0.06); background: rgba(255,255,255,0.02); color: var(--silver) }
+.bb-to-hit-controls #bb-ac { width: 110px }
+
+/* slightly smaller bb-result pulse animation */
+.bb-result.pulse { animation: pulse 360ms ease-in-out; }
+
+/* Hit / Miss visual states */
+.bb-result.hit {
+  box-shadow: 0 0 10px 3px rgba(16,185,129,0.18);
+  border-color: rgba(16,185,129,0.9);
+}
+.bb-result.miss {
+  box-shadow: 0 0 10px 3px rgba(220,20,60,0.18);
+  border-color: rgba(220,20,60,0.9);
+}
+
+.bb-attack-all-wrap { margin-top: 1rem; }
+#bb-attack-all {
+  padding: 0.6rem 1rem;
+  background: var(--crimson);
+  color: white;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  font-weight: 700;
+}
+#bb-attack-all:hover { opacity: 0.95 }
+
+.bb-turn-damage { margin-top: 1rem; display: flex; gap: 0.75rem; align-items: center }
+.bb-turn-damage-label { color: var(--silver); font-weight: 600 }
+.bb-turn-damage-value { background: rgba(255,255,255,0.02); padding: 0.5rem 0.75rem; border-radius: 8px; border: 1px solid rgba(255,255,255,0.06); min-width: 64px; text-align: center; font-weight: 700 }
+.bb-reset-turn { padding: 0.35rem 0.6rem; border-radius: 6px; border: none; background: var(--dark-blue); color: white; cursor: pointer }
+
+.bb-encounter-damage { margin-top: 0.75rem; display: flex; gap: 0.75rem; align-items: center }
+.bb-encounter-damage-label { color: var(--silver); font-weight: 600 }
+.bb-encounter-damage-value { background: rgba(255,255,255,0.02); padding: 0.5rem 0.75rem; border-radius: 8px; border: 1px solid rgba(255,255,255,0.06); min-width: 96px; text-align: center; font-weight: 700 }
+.bb-reset-encounter { padding: 0.35rem 0.6rem; border-radius: 6px; border: none; background: #7c3aed; color: white; cursor: pointer }

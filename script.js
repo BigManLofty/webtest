@@ -1,0 +1,625 @@
+// Simple dice roller
+// Rolls a die with given number of sides and updates the UI
+
+document.addEventListener('DOMContentLoaded', () => {
+  const select = document.getElementById('dice-select');
+  const rollBtn = document.getElementById('roll-btn');
+  const resultEl = document.getElementById('dice-result');
+  const historyEl = document.getElementById('dice-history');
+
+  function rollDice(sides) {
+    return Math.floor(Math.random() * sides) + 1;
+  }
+
+  function addHistory(sides, value) {
+    const li = document.createElement('li');
+    li.textContent = `d${sides}: ${value}`;
+    historyEl.prepend(li);
+    // keep only last 10 entries
+    while (historyEl.children.length > 10) historyEl.removeChild(historyEl.lastChild);
+  }
+
+  function doRoll() {
+    const sides = parseInt(select.value, 10) || 20;
+    const value = rollDice(sides);
+    resultEl.textContent = value;
+    addHistory(sides, value);
+
+    // tiny visual feedback
+    resultEl.classList.remove('pulse');
+    // force reflow to restart animation
+    void resultEl.offsetWidth;
+    resultEl.classList.add('pulse');
+  }
+
+  rollBtn.addEventListener('click', doRoll);
+
+  // allow Enter key on the select to trigger a roll
+  select.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') doRoll();
+  });
+
+  // initial d20 roll on load
+  doRoll();
+
+  // --- Big Bad: three fixed d20 generators (one button per generator) ---
+  const bbGenerators = document.querySelectorAll('.bb-dice');
+  bbGenerators.forEach((gen) => {
+    const btn = gen.querySelector('.bb-roll-btn');
+    const result = gen.querySelector('.bb-result');
+    const history = gen.querySelector('.bb-history');
+
+    btn.addEventListener('click', () => {
+      const value = rollDice(20);
+      result.textContent = value;
+
+      const li = document.createElement('li');
+      li.textContent = `d20: ${value}`;
+      history.prepend(li);
+      while (history.children.length > 10) history.removeChild(history.lastChild);
+
+      // visual feedback
+      result.classList.remove('pulse');
+      void result.offsetWidth;
+      result.classList.add('pulse');
+    });
+  });
+
+  // Damage roller for Big Bad: roll N dice of selected type (1d12,1d10,1d8,1d6,1d4)
+  const dmgSelect = document.getElementById('bb-damage-select');
+  const dmgCountInput = document.getElementById('bb-damage-count');
+  const dmgBtn = document.getElementById('bb-damage-roll');
+  const dmgResult = document.getElementById('bb-damage-result');
+  const dmgDetails = document.getElementById('bb-damage-details');
+  const dmgHistory = document.getElementById('bb-damage-history');
+
+  if (dmgBtn) {
+    // will be handled by rollDamage
+    dmgBtn.addEventListener('click', () => rollDamage(1));
+  }
+
+  // Initialize additional damage boxes (2 and 3)
+  const dmgSelect2 = document.getElementById('bb-damage-select-2');
+  const dmgCountInput2 = document.getElementById('bb-damage-count-2');
+  const dmgBtn2 = document.getElementById('bb-damage-roll-2');
+  const dmgResult2 = document.getElementById('bb-damage-result-2');
+  const dmgDetails2 = document.getElementById('bb-damage-details-2');
+  const dmgHistory2 = document.getElementById('bb-damage-history-2');
+
+  if (dmgBtn2) {
+    dmgBtn2.addEventListener('click', () => rollDamage(2));
+  }
+
+  const dmgSelect3 = document.getElementById('bb-damage-select-3');
+  const dmgCountInput3 = document.getElementById('bb-damage-count-3');
+  const dmgBtn3 = document.getElementById('bb-damage-roll-3');
+  const dmgResult3 = document.getElementById('bb-damage-result-3');
+  const dmgDetails3 = document.getElementById('bb-damage-details-3');
+  const dmgHistory3 = document.getElementById('bb-damage-history-3');
+
+  if (dmgBtn3) {
+    dmgBtn3.addEventListener('click', () => rollDamage(3));
+  }
+
+  // Generic damage roll for boxIndex 1..3. label is optional (e.g., 'Attack 1')
+  function rollDamage(boxIndex, label) {
+    let selectEl, countEl, resultElLocal, detailsEl, historyElLocal;
+    if (boxIndex === 1) {
+      selectEl = document.getElementById('bb-damage-select');
+      countEl = document.getElementById('bb-damage-count');
+      resultElLocal = document.getElementById('bb-damage-result');
+      detailsEl = document.getElementById('bb-damage-details');
+      historyElLocal = document.getElementById('bb-damage-history');
+      bonusEl = document.getElementById('bb-damage-bonus-1');
+    } else if (boxIndex === 2) {
+      selectEl = document.getElementById('bb-damage-select-2');
+      countEl = document.getElementById('bb-damage-count-2');
+      resultElLocal = document.getElementById('bb-damage-result-2');
+      detailsEl = document.getElementById('bb-damage-details-2');
+      historyElLocal = document.getElementById('bb-damage-history-2');
+      bonusEl = document.getElementById('bb-damage-bonus-2');
+    } else if (boxIndex === 3) {
+      selectEl = document.getElementById('bb-damage-select-3');
+      countEl = document.getElementById('bb-damage-count-3');
+      resultElLocal = document.getElementById('bb-damage-result-3');
+      detailsEl = document.getElementById('bb-damage-details-3');
+      historyElLocal = document.getElementById('bb-damage-history-3');
+      bonusEl = document.getElementById('bb-damage-bonus-3');
+    } else return;
+
+    const sides = parseInt(selectEl.value, 10) || 6;
+    let count = parseInt(countEl.value, 10) || 1;
+    if (count < 1) count = 1;
+    if (count > 100) count = 100;
+    const rolls = [];
+    for (let i = 0; i < count; i++) rolls.push(rollDice(sides));
+    const sum = rolls.reduce((a, b) => a + b, 0);
+    // read bonus (can be empty or invalid => treat as 0)
+    let bonus = 0;
+    if (typeof bonusEl !== 'undefined' && bonusEl && bonusEl.value !== undefined) {
+      const bv = parseInt(bonusEl.value, 10);
+      if (!isNaN(bv)) bonus = bv;
+    }
+
+    const totalWithBonus = sum + bonus;
+
+    // display total (including bonus)
+    resultElLocal.textContent = totalWithBonus;
+    if (detailsEl) {
+      detailsEl.textContent = `(${rolls.join(' + ')}${bonus ? ` + ${bonus}` : ''})`;
+    }
+
+    const li = document.createElement('li');
+    const prefix = label ? `${label} - ` : '';
+    if (bonus) {
+      li.textContent = `${prefix}${count}d${sides} ⇒ ${sum} + ${bonus} ⇒ ${totalWithBonus} ${count > 1 ? ` [${rolls.join(', ')}]` : ''}`;
+    } else {
+      li.textContent = `${prefix}${count}d${sides} ⇒ ${sum} ${count > 1 ? ` [${rolls.join(', ')}]` : ''}`;
+    }
+  historyElLocal.prepend(li);
+    while (historyElLocal.children.length > 20) historyElLocal.removeChild(historyElLocal.lastChild);
+
+    resultElLocal.classList.remove('pulse');
+    void resultElLocal.offsetWidth;
+    resultElLocal.classList.add('pulse');
+
+    // If label supplied (attack-triggered), add to turn total using totalWithBonus
+    if (label) {
+      addToTurn(totalWithBonus);
+    }
+  }
+
+  // Turn damage tracking
+  const turnValueEl = document.getElementById('bb-damage-turn-value');
+  const resetTurnBtn = document.getElementById('bb-reset-turn');
+  let turnTotal = 0;
+  // Encounter damage tracking
+  const encounterValueEl = document.getElementById('bb-damage-encounter-value');
+  const resetEncounterBtn = document.getElementById('bb-reset-encounter');
+  let encounterTotal = 0;
+
+  function addToTurn(value) {
+    turnTotal += value;
+    if (turnValueEl) turnValueEl.textContent = String(turnTotal);
+    // also accumulate into encounter total so it grows with every damage roll
+    encounterTotal += value;
+    if (encounterValueEl) encounterValueEl.textContent = String(encounterTotal);
+  }
+
+  function resetTurn() {
+    turnTotal = 0;
+    if (turnValueEl) turnValueEl.textContent = '0';
+  }
+
+  if (resetTurnBtn) resetTurnBtn.addEventListener('click', resetTurn);
+  if (resetEncounterBtn) resetEncounterBtn.addEventListener('click', () => {
+    encounterTotal = 0;
+    if (encounterValueEl) encounterValueEl.textContent = '0';
+  });
+
+  // Plus to Hit inputs validation (two boxes) — allow typing values and clamp to 1..14
+  const toHit1 = document.getElementById('bb-to-hit-1');
+  const toHit2 = document.getElementById('bb-to-hit-2');
+  const toHit3 = document.getElementById('bb-to-hit-3');
+
+  // Allow empty inputs. If a user provides a value, clamp it to 1..14. Empty means "no value".
+  function clampToHitInputAllowEmpty(el) {
+    if (!el) return;
+    const clamp = () => {
+      const raw = el.value.trim();
+      if (raw === '') return; // allow empty
+      let v = parseInt(raw, 10);
+      if (isNaN(v) || v < 1) v = 1;
+      if (v > 14) v = 14;
+      el.value = v;
+    };
+    el.addEventListener('change', clamp);
+    el.addEventListener('blur', clamp);
+  }
+
+  clampToHitInputAllowEmpty(toHit1);
+  clampToHitInputAllowEmpty(toHit2);
+  clampToHitInputAllowEmpty(toHit3);
+
+  // AC to beat input: allow empty, otherwise clamp to 8..26
+  const acInput = document.getElementById('bb-ac');
+  function clampAcAllowEmpty(el) {
+    if (!el) return;
+    const clamp = () => {
+      const raw = el.value.trim();
+      if (raw === '') return; // allow empty
+      let v = parseInt(raw, 10);
+      if (isNaN(v) || v < 8) v = 8;
+      if (v > 26) v = 26;
+      el.value = v;
+    };
+    el.addEventListener('change', clamp);
+    el.addEventListener('blur', clamp);
+  }
+  clampAcAllowEmpty(acInput);
+
+  // Helper to read modifier values. Returns null if empty, otherwise integer.
+  function readModifier(el) {
+    if (!el) return null;
+    const raw = el.value.trim();
+    if (raw === '') return null;
+    const v = parseInt(raw, 10);
+    return isNaN(v) ? null : v;
+  }
+
+  // Update the existing Big Bad generators so their roll includes the appropriate plus-to-hit.
+  // We need to replace the previous handler on bbGenerators; to keep code simple, re-query and attach new handlers.
+  const bbGens = document.querySelectorAll('.bb-dice');
+  bbGens.forEach((gen) => {
+    const btn = gen.querySelector('.bb-roll-btn');
+    const result = gen.querySelector('.bb-result');
+    const history = gen.querySelector('.bb-history');
+    const idx = parseInt(gen.dataset.index, 10) - 1; // 0-based index
+
+    // remove any existing listeners by cloning the node (safe, since handler was simple)
+    const newBtn = btn.cloneNode(true);
+    btn.parentNode.replaceChild(newBtn, btn);
+
+    newBtn.addEventListener('click', () => {
+      const base = rollDice(20);
+
+      // read modifiers
+      const mods = [readModifier(toHit1), readModifier(toHit2), readModifier(toHit3)];
+      const filled = mods.filter(m => m !== null);
+
+      let appliedMods;
+      if (filled.length === 1) {
+        // apply the single filled modifier to all three
+        const v = filled[0];
+        appliedMods = [v, v, v];
+      } else {
+        // use per-attack values; empty -> 0
+        appliedMods = mods.map(m => (m === null ? 0 : m));
+      }
+
+      const mod = appliedMods[idx] || 0;
+      const total = base + mod;
+
+      // update UI
+      result.textContent = total;
+
+      // evaluate hit/miss against AC if provided
+      const acRaw = acInput && acInput.value ? parseInt(acInput.value, 10) : null;
+      if (acRaw !== null && !isNaN(acRaw)) {
+        if (total >= acRaw) {
+          result.classList.add('hit');
+          result.classList.remove('miss');
+        } else {
+          result.classList.add('miss');
+          result.classList.remove('hit');
+        }
+      } else {
+        result.classList.remove('hit');
+        result.classList.remove('miss');
+      }
+
+      // Only record the roll in history if no AC is set (user wants raw rolls)
+      // or if the roll is a hit. If AC is provided and the attack misses, suppress the history entry.
+      const isHit = (acRaw !== null && !isNaN(acRaw)) ? (total >= acRaw) : null;
+      if (isHit === null || isHit === true) {
+        const li = document.createElement('li');
+        const hitText = (isHit === null) ? '' : (isHit ? 'HIT' : 'MISS');
+        li.textContent = `d20: ${base} ${mod !== 0 ? `+ ${mod} ⇒ ${total}` : `⇒ ${total}`} ${hitText}`.trim();
+        history.prepend(li);
+        while (history.children.length > 10) history.removeChild(history.lastChild);
+      }
+
+      // visual feedback
+      result.classList.remove('pulse');
+      void result.offsetWidth;
+      result.classList.add('pulse');
+
+      // If this attack hits (and AC provided), roll the corresponding damage box
+      if (isHit === true) {
+        // rollDamage(boxIndex = idx+1) and label it Attack N
+        rollDamage(idx + 1, `Attack ${idx + 1}`);
+      } else if (isHit === false) {
+        // attack missed: set the corresponding damage box to 0 and clear details
+        let dmgResEl = null;
+        let dmgDetEl = null;
+        if (idx === 0) {
+          dmgResEl = document.getElementById('bb-damage-result');
+          dmgDetEl = document.getElementById('bb-damage-details');
+        } else {
+          dmgResEl = document.getElementById(`bb-damage-result-${idx+1}`);
+          dmgDetEl = document.getElementById(`bb-damage-details-${idx+1}`);
+        }
+        if (dmgResEl) {
+          dmgResEl.textContent = '0';
+          dmgResEl.classList.remove('pulse');
+        }
+        if (dmgDetEl) dmgDetEl.textContent = '';
+      }
+    });
+  });
+
+  // Attack All button - rolls all three boss attacks (applies modifiers) and then triggers damage roll
+  const attackAllBtn = document.getElementById('bb-attack-all');
+  if (attackAllBtn) {
+    attackAllBtn.addEventListener('click', () => {
+      // start a new turn: reset turn damage
+      resetTurn();
+
+      // trigger each boss' roll by dispatching click on their button
+      bbGens.forEach((gen) => {
+        const btn = gen.querySelector('.bb-roll-btn');
+        if (btn) btn.click();
+      });
+      // damage will only be rolled by each attack handler when that attack hits
+    });
+  }
+
+  // Medium Attack All: only roll the dice inside the #medium section
+  const mediumAttackAllBtn = document.getElementById('medium_bb-attack-all');
+  if (mediumAttackAllBtn) {
+    mediumAttackAllBtn.addEventListener('click', () => {
+      const mediumSection = document.getElementById('medium');
+      if (!mediumSection) return;
+      // find .bb-dice elements within the medium section and click their roll buttons
+      const mediumDice = mediumSection.querySelectorAll('.bb-dice');
+      mediumDice.forEach((gen) => {
+        const btn = gen.querySelector('.bb-roll-btn');
+        if (btn) btn.click();
+      });
+    });
+  }
+
+  // --- Medium section: attach namespaced handlers so medium uses its own inputs and damage boxes ---
+  (function initMediumHandlers(){
+    const mediumSection = document.getElementById('medium');
+    if (!mediumSection) return;
+    const gens = mediumSection.querySelectorAll('.bb-dice');
+    gens.forEach((gen) => {
+      const btn = gen.querySelector('.bb-roll-btn');
+      const result = gen.querySelector('.bb-result');
+      const history = gen.querySelector('.bb-history');
+      const idx = parseInt(gen.dataset.index, 10) - 1;
+
+      // replace button to remove previous listeners
+      const newBtn = btn.cloneNode(true);
+      btn.parentNode.replaceChild(newBtn, btn);
+
+      newBtn.addEventListener('click', () => {
+        const base = rollDice(20);
+
+        // medium-specific modifiers
+        const m_toHit1 = document.getElementById('medium_bb-to-hit-1');
+        const m_toHit2 = document.getElementById('medium_bb-to-hit-2');
+        const m_toHit3 = document.getElementById('medium_bb-to-hit-3');
+        function readMod(el) {
+          if (!el) return null;
+          const raw = el.value.trim();
+          if (raw === '') return null;
+          const v = parseInt(raw, 10);
+          return isNaN(v) ? null : v;
+        }
+        const mods = [readMod(m_toHit1), readMod(m_toHit2), readMod(m_toHit3)];
+        const filled = mods.filter(m => m !== null);
+        let appliedMods;
+        if (filled.length === 1) {
+          const v = filled[0]; appliedMods = [v,v,v];
+        } else {
+          appliedMods = mods.map(m => (m===null?0:m));
+        }
+        const mod = appliedMods[idx] || 0;
+        const total = base + mod;
+
+        // update UI
+        result.textContent = total;
+
+        // medium AC
+        const mac = document.getElementById('medium_bb-ac');
+        const acRaw = mac && mac.value ? parseInt(mac.value, 10) : null;
+        if (acRaw !== null && !isNaN(acRaw)) {
+          if (total >= acRaw) { result.classList.add('hit'); result.classList.remove('miss'); }
+          else { result.classList.add('miss'); result.classList.remove('hit'); }
+        } else { result.classList.remove('hit'); result.classList.remove('miss'); }
+
+        const isHit = (acRaw !== null && !isNaN(acRaw)) ? (total >= acRaw) : null;
+        if (isHit === null || isHit === true) {
+          const li = document.createElement('li');
+          const hitText = (isHit === null) ? '' : (isHit ? 'HIT' : 'MISS');
+          li.textContent = `d20: ${base} ${mod !== 0 ? `+ ${mod} ⇒ ${total}` : `⇒ ${total}`} ${hitText}`.trim();
+          history.prepend(li);
+          while (history.children.length > 10) history.removeChild(history.lastChild);
+        }
+
+        // visual feedback
+        result.classList.remove('pulse'); void result.offsetWidth; result.classList.add('pulse');
+
+        // on hit, roll medium-namespaced damage box
+        if (isHit === true) {
+          rollDamagePrefix('medium_', idx+1, `Attack ${idx+1}`);
+        } else if (isHit === false) {
+          // set corresponding medium damage box to 0
+          const idRes = (idx===0)? 'medium_bb-damage-result' : `medium_bb-damage-result-${idx+1}`;
+          const idDet = (idx===0)? 'medium_bb-damage-details' : `medium_bb-damage-details-${idx+1}`;
+          const dmgResEl = document.getElementById(idRes);
+          const dmgDetEl = document.getElementById(idDet);
+          if (dmgResEl) { dmgResEl.textContent = '0'; dmgResEl.classList.remove('pulse'); }
+          if (dmgDetEl) dmgDetEl.textContent = '';
+        }
+      });
+    });
+  })();
+
+  // wire medium damage buttons so manual clicks work too
+  const mDmgBtn = document.getElementById('medium_bb-damage-roll');
+  if (mDmgBtn) mDmgBtn.addEventListener('click', () => rollDamagePrefix('medium_', 1));
+  const mDmgBtn2 = document.getElementById('medium_bb-damage-roll-2');
+  if (mDmgBtn2) mDmgBtn2.addEventListener('click', () => rollDamagePrefix('medium_', 2));
+  const mDmgBtn3 = document.getElementById('medium_bb-damage-roll-3');
+  if (mDmgBtn3) mDmgBtn3.addEventListener('click', () => rollDamagePrefix('medium_', 3));
+
+  // wire medium reset buttons (turn & encounter)
+  const mResetTurn = document.getElementById('medium_bb-reset-turn');
+  if (mResetTurn) mResetTurn.addEventListener('click', () => {
+    const el = document.getElementById('medium_bb-damage-turn-value'); if (el) el.textContent = '0';
+  });
+  const mResetEnc = document.getElementById('medium_bb-reset-encounter');
+  if (mResetEnc) mResetEnc.addEventListener('click', () => {
+    const el = document.getElementById('medium_bb-damage-encounter-value'); if (el) el.textContent = '0';
+  });
+
+  // Helper: roll damage for a given prefix ('' for big-bad, 'medium_' or 'little_') and boxIndex 1..3
+  function rollDamagePrefix(prefix, boxIndex, label) {
+    const p = prefix || '';
+    const selId = `${p}bb-damage-select${boxIndex===1?'':`-${boxIndex}`}`;
+    const cntId = `${p}bb-damage-count${boxIndex===1?'':`-${boxIndex}`}`;
+    const resId = `${p}bb-damage-result${boxIndex===1?'':`-${boxIndex}`}`;
+    const detId = `${p}bb-damage-details${boxIndex===1?'':`-${boxIndex}`}`;
+    const histId = `${p}bb-damage-history${boxIndex===1?'':`-${boxIndex}`}`;
+    const bonusId = `${p}bb-damage-bonus-${boxIndex}`;
+
+    const selectEl = document.getElementById(selId);
+    const countEl = document.getElementById(cntId);
+    const resultEl = document.getElementById(resId);
+    const detailsEl = document.getElementById(detId);
+    const historyEl = document.getElementById(histId);
+    const bonusEl = document.getElementById(bonusId);
+
+    if (!selectEl || !countEl || !resultEl || !historyEl) return;
+
+    const sides = parseInt(selectEl.value, 10) || 6;
+    let count = parseInt(countEl.value, 10) || 1;
+    if (count < 1) count = 1; if (count > 100) count = 100;
+    const rolls = [];
+    for (let i=0;i<count;i++) rolls.push(rollDice(sides));
+    const sum = rolls.reduce((a,b)=>a+b,0);
+    let bonus = 0;
+    if (bonusEl && bonusEl.value !== undefined) { const bv = parseInt(bonusEl.value,10); if (!isNaN(bv)) bonus = bv; }
+    const totalWithBonus = sum + bonus;
+
+    resultEl.textContent = totalWithBonus;
+    if (detailsEl) detailsEl.textContent = `(${rolls.join(' + ')}${bonus?` + ${bonus}`:''})`;
+
+    const li = document.createElement('li');
+    const prefixLabel = label ? `${label} - ` : '';
+    if (bonus) li.textContent = `${prefixLabel}${count}d${sides} ⇒ ${sum} + ${bonus} ⇒ ${totalWithBonus} ${count>1?` [${rolls.join(', ')}]`:''}`;
+    else li.textContent = `${prefixLabel}${count}d${sides} ⇒ ${sum} ${count>1?` [${rolls.join(', ')}]`:''}`;
+    historyEl.prepend(li);
+    while (historyEl.children.length > 20) historyEl.removeChild(historyEl.lastChild);
+
+    resultEl.classList.remove('pulse'); void resultEl.offsetWidth; resultEl.classList.add('pulse');
+
+    // update medium turn/encounter totals if they exist
+    if (label) {
+      const turnEl = document.getElementById(`${p}bb-damage-turn-value`);
+      const encEl = document.getElementById(`${p}bb-damage-encounter-value`);
+      if (turnEl) {
+        const cur = parseInt(turnEl.textContent,10) || 0;
+        turnEl.textContent = String(cur + totalWithBonus);
+      }
+      if (encEl) {
+        const cur2 = parseInt(encEl.textContent,10) || 0;
+        encEl.textContent = String(cur2 + totalWithBonus);
+      }
+    }
+  }
+
+  // --- Little Guys: attach namespaced handlers mirroring Medium ---
+  (function initLittleHandlers(){
+    const littleSection = document.getElementById('little-guys');
+    if (!littleSection) return;
+    const gens = littleSection.querySelectorAll('.bb-dice');
+    gens.forEach((gen) => {
+      const btn = gen.querySelector('.bb-roll-btn');
+      const result = gen.querySelector('.bb-result');
+      const history = gen.querySelector('.bb-history');
+      const idx = parseInt(gen.dataset.index, 10) - 1;
+
+      const newBtn = btn.cloneNode(true);
+      btn.parentNode.replaceChild(newBtn, btn);
+
+      newBtn.addEventListener('click', () => {
+        const base = rollDice(20);
+
+        // little-specific modifiers
+        const l_toHit1 = document.getElementById('little_bb-to-hit-1');
+        const l_toHit2 = document.getElementById('little_bb-to-hit-2');
+        const l_toHit3 = document.getElementById('little_bb-to-hit-3');
+        function readMod(el) {
+          if (!el) return null;
+          const raw = el.value.trim(); if (raw === '') return null;
+          const v = parseInt(raw, 10); return isNaN(v) ? null : v;
+        }
+        const mods = [readMod(l_toHit1), readMod(l_toHit2), readMod(l_toHit3)];
+        const filled = mods.filter(m => m !== null);
+        let appliedMods;
+        if (filled.length === 1) { const v = filled[0]; appliedMods = [v,v,v]; }
+        else { appliedMods = mods.map(m => (m===null?0:m)); }
+        const mod = appliedMods[idx] || 0;
+        const total = base + mod;
+
+        result.textContent = total;
+
+        // little AC
+        const lac = document.getElementById('little_bb-ac');
+        const acRaw = lac && lac.value ? parseInt(lac.value, 10) : null;
+        if (acRaw !== null && !isNaN(acRaw)) {
+          if (total >= acRaw) { result.classList.add('hit'); result.classList.remove('miss'); }
+          else { result.classList.add('miss'); result.classList.remove('hit'); }
+        } else { result.classList.remove('hit'); result.classList.remove('miss'); }
+
+        const isHit = (acRaw !== null && !isNaN(acRaw)) ? (total >= acRaw) : null;
+        if (isHit === null || isHit === true) {
+          const li = document.createElement('li');
+          const hitText = (isHit === null) ? '' : (isHit ? 'HIT' : 'MISS');
+          li.textContent = `d20: ${base} ${mod !== 0 ? `+ ${mod} ⇒ ${total}` : `⇒ ${total}`} ${hitText}`.trim();
+          history.prepend(li);
+          while (history.children.length > 10) history.removeChild(history.lastChild);
+        }
+
+        result.classList.remove('pulse'); void result.offsetWidth; result.classList.add('pulse');
+
+        if (isHit === true) {
+          rollDamagePrefix('little_', idx+1, `Attack ${idx+1}`);
+        } else if (isHit === false) {
+          const idRes = (idx===0)? 'little_bb-damage-result' : `little_bb-damage-result-${idx+1}`;
+          const idDet = (idx===0)? 'little_bb-damage-details' : `little_bb-damage-details-${idx+1}`;
+          const dmgResEl = document.getElementById(idRes);
+          const dmgDetEl = document.getElementById(idDet);
+          if (dmgResEl) { dmgResEl.textContent = '0'; dmgResEl.classList.remove('pulse'); }
+          if (dmgDetEl) dmgDetEl.textContent = '';
+        }
+      });
+    });
+
+    // wire little damage buttons for manual use
+    const lDmgBtn = document.getElementById('little_bb-damage-roll');
+    if (lDmgBtn) lDmgBtn.addEventListener('click', () => rollDamagePrefix('little_', 1));
+    const lDmgBtn2 = document.getElementById('little_bb-damage-roll-2');
+    if (lDmgBtn2) lDmgBtn2.addEventListener('click', () => rollDamagePrefix('little_', 2));
+    const lDmgBtn3 = document.getElementById('little_bb-damage-roll-3');
+    if (lDmgBtn3) lDmgBtn3.addEventListener('click', () => rollDamagePrefix('little_', 3));
+
+    // wire little reset buttons
+    const lResetTurn = document.getElementById('little_bb-reset-turn');
+    if (lResetTurn) lResetTurn.addEventListener('click', () => {
+      const el = document.getElementById('little_bb-damage-turn-value'); if (el) el.textContent = '0';
+    });
+    const lResetEnc = document.getElementById('little_bb-reset-encounter');
+    if (lResetEnc) lResetEnc.addEventListener('click', () => {
+      const el = document.getElementById('little_bb-damage-encounter-value'); if (el) el.textContent = '0';
+    });
+  })();
+
+  // Little Attack All: only roll dice inside the #little-guys section
+  const littleAttackAllBtn = document.getElementById('little_bb-attack-all');
+  if (littleAttackAllBtn) {
+    littleAttackAllBtn.addEventListener('click', () => {
+      const littleSection = document.getElementById('little-guys');
+      if (!littleSection) return;
+      const littleDice = littleSection.querySelectorAll('.bb-dice');
+      littleDice.forEach((gen) => {
+        const btn = gen.querySelector('.bb-roll-btn');
+        if (btn) btn.click();
+      });
+    });
+  }
+});

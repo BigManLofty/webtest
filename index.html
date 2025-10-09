@@ -3,11 +3,494 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Web Test</title>
+    <title>Monster Fight Simulator</title>
+    <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-    <h1> Hello World! </h1>
-    <h2> Welcome to the Web Test </h2>
-    <p> Whats up Dog?</p>
+    <header>
+        <h1>Monster Fight Simulator</h1>
+        <p>Pick your fighters and see who wins!</p>
+    </header>
+
+    <main>
+        <section id="dice-roller">
+            <h2>Dice Roller</h2>
+            <div class="dice-controls">
+                <label for="dice-select">Choose dice:</label>
+                <select id="dice-select" aria-label="Dice selector">
+                    <option value="20" selected>d20</option>
+                    <option value="12">d12</option>
+                    <option value="10">d10</option>
+                    <option value="8">d8</option>
+                    <option value="6">d6</option>
+                    <option value="4">d4</option>
+                </select>
+                <button id="roll-btn">Roll</button>
+            </div>
+
+            <div class="dice-display">
+                <div id="dice-result" class="dice-result">—</div>
+                <ul id="dice-history" class="dice-history" aria-live="polite"></ul>
+            </div>
+        </section>
+        <section id="big-bad">
+            <h2>Big Bad</h2>
+            <p>Huge, powerful monsters — the bosses of the simulation.</p>
+
+            <div class="bb-to-hit">
+                <h3>Plus to Hit</h3>
+                <div class="bb-to-hit-controls">
+                    <label for="bb-to-hit-1">Attack 1
+                        <input id="bb-to-hit-1" type="number" min="1" max="14" value="" placeholder="1-14" aria-label="Plus to hit for attack 1">
+                    </label>
+
+                    <label for="bb-to-hit-2">Attack 2
+                        <input id="bb-to-hit-2" type="number" min="1" max="14" value="" placeholder="1-14" aria-label="Plus to hit for attack 2">
+                    </label>
+
+                    <label for="bb-to-hit-3">Attack 3
+                        <input id="bb-to-hit-3" type="number" min="1" max="14" value="" placeholder="1-14" aria-label="Plus to hit for attack 3">
+                    </label>
+
+                    <label for="bb-ac">AC to beat
+                        <input id="bb-ac" type="number" min="8" max="26" value="" placeholder="8-26" aria-label="AC to beat">
+                    </label>
+                </div>
+            </div>
+
+            <div class="bb-generators">
+                <div class="bb-dice" data-index="1">
+                    <h3>Boss Roll 1</h3>
+                    <div class="bb-dice-row">
+                        <div class="bb-result" aria-live="polite">—</div>
+                        <button class="bb-roll-btn">Roll d20</button>
+                    </div>
+                    <ul class="bb-history"></ul>
+                </div>
+
+                <div class="bb-dice" data-index="2">
+                    <h3>Boss Roll 2</h3>
+                    <div class="bb-dice-row">
+                        <div class="bb-result" aria-live="polite">—</div>
+                        <button class="bb-roll-btn">Roll d20</button>
+                    </div>
+                    <ul class="bb-history"></ul>
+                </div>
+
+                <div class="bb-dice" data-index="3">
+                    <h3>Boss Roll 3</h3>
+                    <div class="bb-dice-row">
+                        <div class="bb-result" aria-live="polite">—</div>
+                        <button class="bb-roll-btn">Roll d20</button>
+                    </div>
+                    <ul class="bb-history"></ul>
+                </div>
+            </div>
+            <!-- Damage roller: choose dice type and how many of them to roll -->
+            <div class="bb-damage">
+                <h3>Damage</h3>
+                <div class="bb-damage-controls">
+                    <label for="bb-damage-select">Dice:</label>
+                    <select id="bb-damage-select" aria-label="Damage dice selector">
+                        <option value="12">1d12</option>
+                        <option value="10">1d10</option>
+                        <option value="8">1d8</option>
+                        <option value="6" selected>1d6</option>
+                        <option value="4">1d4</option>
+                    </select>
+
+                    <label for="bb-damage-count">Count:</label>
+                    <input id="bb-damage-count" type="number" min="1" value="1" aria-label="Number of dice to roll">
+
+                    <button id="bb-damage-roll">Roll Damage</button>
+                    <label for="bb-damage-bonus-1">Bonus to damage:
+                        <input id="bb-damage-bonus-1" type="number" value="0" aria-label="Bonus to damage 1">
+                    </label>
+                </div>
+
+                <div class="bb-damage-output">
+                    <div id="bb-damage-result" class="bb-result">—</div>
+                    <div class="bb-damage-details" id="bb-damage-details"></div>
+                    <ul id="bb-damage-history" class="bb-history"></ul>
+                </div>
+            </div>
+            <!-- Additional damage boxes (same generators) -->
+            <div class="bb-damage">
+                <h3>Damage 2</h3>
+                <div class="bb-damage-controls">
+                    <label for="bb-damage-select-2">Dice:</label>
+                    <select id="bb-damage-select-2" aria-label="Damage dice selector 2">
+                        <option value="12">1d12</option>
+                        <option value="10">1d10</option>
+                        <option value="8">1d8</option>
+                        <option value="6" selected>1d6</option>
+                        <option value="4">1d4</option>
+                    </select>
+
+                    <label for="bb-damage-count-2">Count:</label>
+                    <input id="bb-damage-count-2" type="number" min="1" value="1" aria-label="Number of dice to roll 2">
+
+                    <button id="bb-damage-roll-2">Roll Damage</button>
+                    <label for="bb-damage-bonus-2">Bonus to damage:
+                        <input id="bb-damage-bonus-2" type="number" value="0" aria-label="Bonus to damage 2">
+                    </label>
+                </div>
+
+                <div class="bb-damage-output">
+                    <div id="bb-damage-result-2" class="bb-result">—</div>
+                    <div class="bb-damage-details" id="bb-damage-details-2"></div>
+                    <ul id="bb-damage-history-2" class="bb-history"></ul>
+                </div>
+            </div>
+
+            <div class="bb-damage">
+                <h3>Damage 3</h3>
+                <div class="bb-damage-controls">
+                    <label for="bb-damage-select-3">Dice:</label>
+                    <select id="bb-damage-select-3" aria-label="Damage dice selector 3">
+                        <option value="12">1d12</option>
+                        <option value="10">1d10</option>
+                        <option value="8">1d8</option>
+                        <option value="6" selected>1d6</option>
+                        <option value="4">1d4</option>
+                    </select>
+
+                    <label for="bb-damage-count-3">Count:</label>
+                    <input id="bb-damage-count-3" type="number" min="1" value="1" aria-label="Number of dice to roll 3">
+
+                    <button id="bb-damage-roll-3">Roll Damage</button>
+                    <label for="bb-damage-bonus-3">Bonus to damage:
+                        <input id="bb-damage-bonus-3" type="number" value="0" aria-label="Bonus to damage 3">
+                    </label>
+                </div>
+
+                <div class="bb-damage-output">
+                    <div id="bb-damage-result-3" class="bb-result">—</div>
+                    <div class="bb-damage-details" id="bb-damage-details-3"></div>
+                    <ul id="bb-damage-history-3" class="bb-history"></ul>
+                </div>
+            </div>
+            <div class="bb-attack-all-wrap">
+                <button id="bb-attack-all">Attack (All)</button>
+            </div>
+            <div class="bb-turn-damage">
+                <div class="bb-turn-damage-label">Damage this turn</div>
+                <div class="bb-turn-damage-value" id="bb-damage-turn-value">0</div>
+                <button id="bb-reset-turn" class="bb-reset-turn">New Turn</button>
+            </div>
+            <div class="bb-encounter-damage">
+                <div class="bb-encounter-damage-label">Damage this Encounter</div>
+                <div class="bb-encounter-damage-value" id="bb-damage-encounter-value">0</div>
+                <button id="bb-reset-encounter" class="bb-reset-encounter">Reset Encounter</button>
+            </div>
+        </section>
+
+        <section id="medium">
+            <h2>Medium</h2>
+            <p>Average-sized opponents, balanced in strength and speed.</p>
+
+            <!-- Copied from Big Bad (namespaced IDs with medium_) -->
+            <div class="bb-to-hit">
+                <h3>Plus to Hit</h3>
+                <div class="bb-to-hit-controls">
+                    <label for="medium_bb-to-hit-1">Attack 1
+                        <input id="medium_bb-to-hit-1" type="number" min="1" max="14" value="" placeholder="1-14" aria-label="Medium plus to hit for attack 1">
+                    </label>
+
+                    <label for="medium_bb-to-hit-2">Attack 2
+                        <input id="medium_bb-to-hit-2" type="number" min="1" max="14" value="" placeholder="1-14" aria-label="Medium plus to hit for attack 2">
+                    </label>
+
+                    <label for="medium_bb-to-hit-3">Attack 3
+                        <input id="medium_bb-to-hit-3" type="number" min="1" max="14" value="" placeholder="1-14" aria-label="Medium plus to hit for attack 3">
+                    </label>
+
+                    <label for="medium_bb-ac">AC to beat
+                        <input id="medium_bb-ac" type="number" min="8" max="26" value="" placeholder="8-26" aria-label="Medium AC to beat">
+                    </label>
+                </div>
+            </div>
+
+            <div class="bb-generators">
+                <div class="bb-dice" data-index="1">
+                    <h3>Boss Roll 1</h3>
+                    <div class="bb-dice-row">
+                        <div class="bb-result" aria-live="polite">—</div>
+                        <button class="bb-roll-btn">Roll d20</button>
+                    </div>
+                    <ul class="bb-history"></ul>
+                </div>
+
+                <div class="bb-dice" data-index="2">
+                    <h3>Boss Roll 2</h3>
+                    <div class="bb-dice-row">
+                        <div class="bb-result" aria-live="polite">—</div>
+                        <button class="bb-roll-btn">Roll d20</button>
+                    </div>
+                    <ul class="bb-history"></ul>
+                </div>
+
+                <div class="bb-dice" data-index="3">
+                    <h3>Boss Roll 3</h3>
+                    <div class="bb-dice-row">
+                        <div class="bb-result" aria-live="polite">—</div>
+                        <button class="bb-roll-btn">Roll d20</button>
+                    </div>
+                    <ul class="bb-history"></ul>
+                </div>
+            </div>
+            <!-- Damage roller: choose dice type and how many of them to roll -->
+            <div class="bb-damage">
+                <h3>Damage</h3>
+                <div class="bb-damage-controls">
+                    <label for="medium_bb-damage-select">Dice:</label>
+                    <select id="medium_bb-damage-select" aria-label="Medium damage dice selector">
+                        <option value="12">1d12</option>
+                        <option value="10">1d10</option>
+                        <option value="8">1d8</option>
+                        <option value="6" selected>1d6</option>
+                        <option value="4">1d4</option>
+                    </select>
+
+                    <label for="medium_bb-damage-count">Count:</label>
+                    <input id="medium_bb-damage-count" type="number" min="1" value="1" aria-label="Medium number of dice to roll">
+
+                    <button id="medium_bb-damage-roll">Roll Damage</button>
+                    <label for="medium_bb-damage-bonus-1">Bonus to damage:
+                        <input id="medium_bb-damage-bonus-1" type="number" value="0" aria-label="Medium bonus to damage 1">
+                    </label>
+                </div>
+
+                <div class="bb-damage-output">
+                    <div id="medium_bb-damage-result" class="bb-result">—</div>
+                    <div class="bb-damage-details" id="medium_bb-damage-details"></div>
+                    <ul id="medium_bb-damage-history" class="bb-history"></ul>
+                </div>
+            </div>
+            <!-- Additional damage boxes (same generators) -->
+            <div class="bb-damage">
+                <h3>Damage 2</h3>
+                <div class="bb-damage-controls">
+                    <label for="medium_bb-damage-select-2">Dice:</label>
+                    <select id="medium_bb-damage-select-2" aria-label="Medium damage dice selector 2">
+                        <option value="12">1d12</option>
+                        <option value="10">1d10</option>
+                        <option value="8">1d8</option>
+                        <option value="6" selected>1d6</option>
+                        <option value="4">1d4</option>
+                    </select>
+
+                    <label for="medium_bb-damage-count-2">Count:</label>
+                    <input id="medium_bb-damage-count-2" type="number" min="1" value="1" aria-label="Medium number of dice to roll 2">
+
+                    <button id="medium_bb-damage-roll-2">Roll Damage</button>
+                    <label for="medium_bb-damage-bonus-2">Bonus to damage:
+                        <input id="medium_bb-damage-bonus-2" type="number" value="0" aria-label="Medium bonus to damage 2">
+                    </label>
+                </div>
+
+                <div class="bb-damage-output">
+                    <div id="medium_bb-damage-result-2" class="bb-result">—</div>
+                    <div class="bb-damage-details" id="medium_bb-damage-details-2"></div>
+                    <ul id="medium_bb-damage-history-2" class="bb-history"></ul>
+                </div>
+            </div>
+
+            <div class="bb-damage">
+                <h3>Damage 3</h3>
+                <div class="bb-damage-controls">
+                    <label for="medium_bb-damage-select-3">Dice:</label>
+                    <select id="medium_bb-damage-select-3" aria-label="Medium damage dice selector 3">
+                        <option value="12">1d12</option>
+                        <option value="10">1d10</option>
+                        <option value="8">1d8</option>
+                        <option value="6" selected>1d6</option>
+                        <option value="4">1d4</option>
+                    </select>
+
+                    <label for="medium_bb-damage-count-3">Count:</label>
+                    <input id="medium_bb-damage-count-3" type="number" min="1" value="1" aria-label="Medium number of dice to roll 3">
+
+                    <button id="medium_bb-damage-roll-3">Roll Damage</button>
+                    <label for="medium_bb-damage-bonus-3">Bonus to damage:
+                        <input id="medium_bb-damage-bonus-3" type="number" value="0" aria-label="Medium bonus to damage 3">
+                    </label>
+                </div>
+
+                <div class="bb-damage-output">
+                    <div id="medium_bb-damage-result-3" class="bb-result">—</div>
+                    <div class="bb-damage-details" id="medium_bb-damage-details-3"></div>
+                    <ul id="medium_bb-damage-history-3" class="bb-history"></ul>
+                </div>
+            </div>
+            <div class="bb-attack-all-wrap">
+                <button id="medium_bb-attack-all">Attack (All)</button>
+            </div>
+            <div class="bb-turn-damage">
+                <div class="bb-turn-damage-label">Damage this turn</div>
+                <div class="bb-turn-damage-value" id="medium_bb-damage-turn-value">0</div>
+                <button id="medium_bb-reset-turn" class="bb-reset-turn">New Turn</button>
+            </div>
+            <div class="bb-encounter-damage">
+                <div class="bb-encounter-damage-label">Damage this Encounter</div>
+                <div class="bb-encounter-damage-value" id="medium_bb-damage-encounter-value">0</div>
+                <button id="medium_bb-reset-encounter" class="bb-reset-encounter">Reset Encounter</button>
+            </div>
+        </section>
+
+        <section id="little-guys">
+            <h2>Little Guys</h2>
+            <p>Small critters that swarm in numbers.</p>
+
+            <!-- Copied from Big Bad (namespaced IDs with little_) -->
+            <div class="bb-to-hit">
+                <h3>Plus to Hit</h3>
+                <div class="bb-to-hit-controls">
+                    <label for="little_bb-to-hit-1">Attack 1
+                        <input id="little_bb-to-hit-1" type="number" min="1" max="14" value="" placeholder="1-14" aria-label="Little plus to hit for attack 1">
+                    </label>
+
+                    <label for="little_bb-to-hit-2">Attack 2
+                        <input id="little_bb-to-hit-2" type="number" min="1" max="14" value="" placeholder="1-14" aria-label="Little plus to hit for attack 2">
+                    </label>
+
+                    <label for="little_bb-to-hit-3">Attack 3
+                        <input id="little_bb-to-hit-3" type="number" min="1" max="14" value="" placeholder="1-14" aria-label="Little plus to hit for attack 3">
+                    </label>
+
+                    <label for="little_bb-ac">AC to beat
+                        <input id="little_bb-ac" type="number" min="8" max="26" value="" placeholder="8-26" aria-label="Little AC to beat">
+                    </label>
+                </div>
+            </div>
+
+            <div class="bb-generators">
+                <div class="bb-dice" data-index="1">
+                    <h3>Boss Roll 1</h3>
+                    <div class="bb-dice-row">
+                        <div class="bb-result" aria-live="polite">—</div>
+                        <button class="bb-roll-btn">Roll d20</button>
+                    </div>
+                    <ul class="bb-history"></ul>
+                </div>
+
+                <div class="bb-dice" data-index="2">
+                    <h3>Boss Roll 2</h3>
+                    <div class="bb-dice-row">
+                        <div class="bb-result" aria-live="polite">—</div>
+                        <button class="bb-roll-btn">Roll d20</button>
+                    </div>
+                    <ul class="bb-history"></ul>
+                </div>
+
+                <div class="bb-dice" data-index="3">
+                    <h3>Boss Roll 3</h3>
+                    <div class="bb-dice-row">
+                        <div class="bb-result" aria-live="polite">—</div>
+                        <button class="bb-roll-btn">Roll d20</button>
+                    </div>
+                    <ul class="bb-history"></ul>
+                </div>
+            </div>
+            <!-- Damage roller: choose dice type and how many of them to roll -->
+            <div class="bb-damage">
+                <h3>Damage</h3>
+                <div class="bb-damage-controls">
+                    <label for="little_bb-damage-select">Dice:</label>
+                    <select id="little_bb-damage-select" aria-label="Little damage dice selector">
+                        <option value="12">1d12</option>
+                        <option value="10">1d10</option>
+                        <option value="8">1d8</option>
+                        <option value="6" selected>1d6</option>
+                        <option value="4">1d4</option>
+                    </select>
+
+                    <label for="little_bb-damage-count">Count:</label>
+                    <input id="little_bb-damage-count" type="number" min="1" value="1" aria-label="Little number of dice to roll">
+
+                    <button id="little_bb-damage-roll">Roll Damage</button>
+                    <label for="little_bb-damage-bonus-1">Bonus to damage:
+                        <input id="little_bb-damage-bonus-1" type="number" value="0" aria-label="Little bonus to damage 1">
+                    </label>
+                </div>
+
+                <div class="bb-damage-output">
+                    <div id="little_bb-damage-result" class="bb-result">—</div>
+                    <div class="bb-damage-details" id="little_bb-damage-details"></div>
+                    <ul id="little_bb-damage-history" class="bb-history"></ul>
+                </div>
+            </div>
+            <!-- Additional damage boxes (same generators) -->
+            <div class="bb-damage">
+                <h3>Damage 2</h3>
+                <div class="bb-damage-controls">
+                    <label for="little_bb-damage-select-2">Dice:</label>
+                    <select id="little_bb-damage-select-2" aria-label="Little damage dice selector 2">
+                        <option value="12">1d12</option>
+                        <option value="10">1d10</option>
+                        <option value="8">1d8</option>
+                        <option value="6" selected>1d6</option>
+                        <option value="4">1d4</option>
+                    </select>
+
+                    <label for="little_bb-damage-count-2">Count:</label>
+                    <input id="little_bb-damage-count-2" type="number" min="1" value="1" aria-label="Little number of dice to roll 2">
+
+                    <button id="little_bb-damage-roll-2">Roll Damage</button>
+                    <label for="little_bb-damage-bonus-2">Bonus to damage:
+                        <input id="little_bb-damage-bonus-2" type="number" value="0" aria-label="Little bonus to damage 2">
+                    </label>
+                </div>
+
+                <div class="bb-damage-output">
+                    <div id="little_bb-damage-result-2" class="bb-result">—</div>
+                    <div class="bb-damage-details" id="little_bb-damage-details-2"></div>
+                    <ul id="little_bb-damage-history-2" class="bb-history"></ul>
+                </div>
+            </div>
+
+            <div class="bb-damage">
+                <h3>Damage 3</h3>
+                <div class="bb-damage-controls">
+                    <label for="little_bb-damage-select-3">Dice:</label>
+                    <select id="little_bb-damage-select-3" aria-label="Little damage dice selector 3">
+                        <option value="12">1d12</option>
+                        <option value="10">1d10</option>
+                        <option value="8">1d8</option>
+                        <option value="6" selected>1d6</option>
+                        <option value="4">1d4</option>
+                    </select>
+
+                    <label for="little_bb-damage-count-3">Count:</label>
+                    <input id="little_bb-damage-count-3" type="number" min="1" value="1" aria-label="Little number of dice to roll 3">
+
+                    <button id="little_bb-damage-roll-3">Roll Damage</button>
+                    <label for="little_bb-damage-bonus-3">Bonus to damage:
+                        <input id="little_bb-damage-bonus-3" type="number" value="0" aria-label="Little bonus to damage 3">
+                    </label>
+                </div>
+
+                <div class="bb-damage-output">
+                    <div id="little_bb-damage-result-3" class="bb-result">—</div>
+                    <div class="bb-damage-details" id="little_bb-damage-details-3"></div>
+                    <ul id="little_bb-damage-history-3" class="bb-history"></ul>
+                </div>
+            </div>
+            <div class="bb-attack-all-wrap">
+                <button id="little_bb-attack-all">Attack (All)</button>
+            </div>
+            <div class="bb-turn-damage">
+                <div class="bb-turn-damage-label">Damage this turn</div>
+                <div class="bb-turn-damage-value" id="little_bb-damage-turn-value">0</div>
+                <button id="little_bb-reset-turn" class="bb-reset-turn">New Turn</button>
+            </div>
+            <div class="bb-encounter-damage">
+                <div class="bb-encounter-damage-label">Damage this Encounter</div>
+                <div class="bb-encounter-damage-value" id="little_bb-damage-encounter-value">0</div>
+                <button id="little_bb-reset-encounter" class="bb-reset-encounter">Reset Encounter</button>
+            </div>
+        </section>
+    </main>
+    <script src="script.js"></script>
 </body>
 </html>
