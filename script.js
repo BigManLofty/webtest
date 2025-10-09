@@ -656,10 +656,15 @@ document.addEventListener('DOMContentLoaded', () => {
       try {
         const applied = applyWeaponAttackToBigBad(ocrText);
         if (applied) {
-          // append a short note to output
           tessOutput.textContent += '\n\n(Auto-filled Big Bad to-hit from detected Weapon Attack)';
         }
       } catch (e) { console.warn('applyWeaponAttackToBigBad error', e); }
+
+      // Also look for 'Hit: (NdM + K)' parenthesized dice immediately after 'Hit:' and apply to Big Bad damage boxes
+      try {
+        const appliedDice = applyHitParenDiceToBigBad(ocrText);
+        if (appliedDice) tessOutput.textContent += '\n\n(Auto-filled Big Bad damage from detected Hit parentheses)';
+      } catch (e) { console.warn('applyHitParenDiceToBigBad error', e); }
     } catch (e) {
       tessOutput.textContent = `Error: ${e && e.message ? e.message : e}`;
       console.error(e);
@@ -715,6 +720,51 @@ document.addEventListener('DOMContentLoaded', () => {
     if (bb1) { bb1.value = String(v); bb1.dispatchEvent(new Event('input',{bubbles:true})); bb1.dispatchEvent(new Event('change',{bubbles:true})); }
     if (bb2) { bb2.value = String(v); bb2.dispatchEvent(new Event('input',{bubbles:true})); bb2.dispatchEvent(new Event('change',{bubbles:true})); }
     if (bb3) { bb3.value = String(v); bb3.dispatchEvent(new Event('input',{bubbles:true})); bb3.dispatchEvent(new Event('change',{bubbles:true})); }
+    return true;
+  }
+
+  // Helper: find parenthesized dice immediately after 'Hit:' tokens and apply to Big Bad damage boxes
+  // Matches examples like: "Hit: (1d4 + 2)" or "Hit: (2d6+3)"
+  function applyHitParenDiceToBigBad(text) {
+    if (!text) return false;
+    // Search for 'Hit:' occurrences and capture the parenthesized expression immediately following
+    const hitParenRegex = /hit\s*:\s*\(([^)]+)\)/ig;
+    const diceRegex = /^(\d*)\s*[dD]\s*(\d+)(?:\s*([+-])\s*(\d+))?/; // anchored to start of inside
+    const matches = [];
+    let m;
+    while ((m = hitParenRegex.exec(text)) !== null) {
+      const inside = m[1].trim();
+      const dm = diceRegex.exec(inside);
+      if (dm) {
+        const count = dm[1] ? parseInt(dm[1],10) : 1;
+        const sides = parseInt(dm[2],10);
+        let bonus = 0;
+        if (dm[3] && dm[4]) {
+          const sign = dm[3]; const val = parseInt(dm[4],10) || 0;
+          bonus = (sign === '-') ? -val : val;
+        }
+        if (!isNaN(count) && !isNaN(sides)) matches.push({count, sides, bonus});
+      }
+    }
+
+    if (matches.length === 0) return false;
+
+    // Apply up to first three matches to damage 1..3
+    for (let i = 0; i < Math.min(3, matches.length); i++) {
+      const ex = matches[i];
+      const selId = (i===0)? 'bb-damage-select' : `bb-damage-select-${i+1}`;
+      const cntId = (i===0)? 'bb-damage-count' : `bb-damage-count-${i+1}`;
+      const bonusId = `bb-damage-bonus-${i+1}`;
+      const sel = document.getElementById(selId);
+      const cnt = document.getElementById(cntId);
+      const bonusEl = document.getElementById(bonusId);
+      if (sel) sel.value = String(ex.sides);
+      if (cnt) cnt.value = String(ex.count);
+      if (bonusEl) bonusEl.value = String(ex.bonus || 0);
+      if (sel) sel.dispatchEvent(new Event('change',{bubbles:true}));
+      if (cnt) cnt.dispatchEvent(new Event('input',{bubbles:true}));
+      if (bonusEl) { bonusEl.dispatchEvent(new Event('input',{bubbles:true})); bonusEl.dispatchEvent(new Event('change',{bubbles:true})); }
+    }
     return true;
   }
 });
