@@ -316,8 +316,18 @@ document.addEventListener('DOMContentLoaded', () => {
 
       // If this attack hits (and AC provided), roll the corresponding damage box
       if (isHit === true) {
-        // rollDamage(boxIndex = idx+1) and label it Attack N
-        rollDamage(idx + 1, `Attack ${idx + 1}`);
+        // Only roll damage for allowed attacks (parsedAllowedAttacks)
+        if ((idx + 1) <= parsedAllowedAttacks) {
+          // rollDamage(boxIndex = idx+1) and label it Attack N
+          rollDamage(idx + 1, `Attack ${idx + 1}`);
+        } else {
+          // not allowed: set damage result to 0 and clear details
+          let dmgResEl = null; let dmgDetEl = null;
+          if (idx === 0) { dmgResEl = document.getElementById('bb-damage-result'); dmgDetEl = document.getElementById('bb-damage-details'); }
+          else { dmgResEl = document.getElementById(`bb-damage-result-${idx+1}`); dmgDetEl = document.getElementById(`bb-damage-details-${idx+1}`); }
+          if (dmgResEl) { dmgResEl.textContent = '0'; dmgResEl.classList.remove('pulse'); }
+          if (dmgDetEl) dmgDetEl.textContent = '';
+        }
       } else if (isHit === false) {
         // attack missed: set the corresponding damage box to 0 and clear details
         let dmgResEl = null;
@@ -432,9 +442,19 @@ document.addEventListener('DOMContentLoaded', () => {
         // visual feedback
         result.classList.remove('pulse'); void result.offsetWidth; result.classList.add('pulse');
 
-        // on hit, roll medium-namespaced damage box
+        // on hit, roll medium-namespaced damage box (respect allowed attacks)
         if (isHit === true) {
-          rollDamagePrefix('medium_', idx+1, `Attack ${idx+1}`);
+          if ((idx + 1) <= parsedAllowedAttacks) {
+            rollDamagePrefix('medium_', idx+1, `Attack ${idx+1}`);
+          } else {
+            // set corresponding medium damage box to 0
+            const idRes = (idx===0)? 'medium_bb-damage-result' : `medium_bb-damage-result-${idx+1}`;
+            const idDet = (idx===0)? 'medium_bb-damage-details' : `medium_bb-damage-details-${idx+1}`;
+            const dmgResEl = document.getElementById(idRes);
+            const dmgDetEl = document.getElementById(idDet);
+            if (dmgResEl) { dmgResEl.textContent = '0'; dmgResEl.classList.remove('pulse'); }
+            if (dmgDetEl) dmgDetEl.textContent = '';
+          }
         } else if (isHit === false) {
           // set corresponding medium damage box to 0
           const idRes = (idx===0)? 'medium_bb-damage-result' : `medium_bb-damage-result-${idx+1}`;
@@ -578,7 +598,16 @@ document.addEventListener('DOMContentLoaded', () => {
         result.classList.remove('pulse'); void result.offsetWidth; result.classList.add('pulse');
 
         if (isHit === true) {
-          rollDamagePrefix('little_', idx+1, `Attack ${idx+1}`);
+          if ((idx + 1) <= parsedAllowedAttacks) {
+            rollDamagePrefix('little_', idx+1, `Attack ${idx+1}`);
+          } else {
+            const idRes = (idx===0)? 'little_bb-damage-result' : `little_bb-damage-result-${idx+1}`;
+            const idDet = (idx===0)? 'little_bb-damage-details' : `little_bb-damage-details-${idx+1}`;
+            const dmgResEl = document.getElementById(idRes);
+            const dmgDetEl = document.getElementById(idDet);
+            if (dmgResEl) { dmgResEl.textContent = '0'; dmgResEl.classList.remove('pulse'); }
+            if (dmgDetEl) dmgDetEl.textContent = '';
+          }
         } else if (isHit === false) {
           const idRes = (idx===0)? 'little_bb-damage-result' : `little_bb-damage-result-${idx+1}`;
           const idDet = (idx===0)? 'little_bb-damage-details' : `little_bb-damage-details-${idx+1}`;
@@ -630,6 +659,12 @@ document.addEventListener('DOMContentLoaded', () => {
   const tessFileRunBtn = document.getElementById('tess-file-run');
   const tessSampleBtn = document.getElementById('tess-sample');
   const tessOutput = document.getElementById('tess-output');
+  const mrApplyMeleeBtn = document.getElementById('mr-apply-melee');
+  const mrApplyRangedBtn = document.getElementById('mr-apply-ranged');
+  const allowedAttacksDisplay = document.getElementById('allowed-attacks-display');
+
+  // parsed from OCR: how many attacks to allow for multiattack (default 1 unless Multiattack found)
+  let parsedAllowedAttacks = 1;
 
   async function runTesseractOnUrl(url) {
     if (!url) { tessOutput.textContent = 'Please provide an image URL.'; return; }
@@ -652,19 +687,74 @@ document.addEventListener('DOMContentLoaded', () => {
       const { data } = await worker.recognize(url);
       const ocrText = data && data.text ? data.text : '';
       tessOutput.textContent = ocrText || '(no text)';
-      // try to extract Weapon Attack +N to hit inside Actions and apply to Big Bad to-hit fields
-      try {
-        const applied = applyWeaponAttackToBigBad(ocrText);
-        if (applied) {
-          tessOutput.textContent += '\n\n(Auto-filled Big Bad to-hit from detected Weapon Attack)';
-        }
-      } catch (e) { console.warn('applyWeaponAttackToBigBad error', e); }
 
-      // Also look for 'Hit: (NdM + K)' parenthesized dice immediately after 'Hit:' and apply to Big Bad damage boxes
+      // detect whether both (Melee) and (Ranged) appear in the OCR text
+      const hasMelee = /\(\s*melee\s*\)/i.test(ocrText);
+      const hasRanged = /\(\s*ranged\s*\)/i.test(ocrText);
+
+      // Parse Multiattack lines like 'Multiattack. The Blank makes two touch attacks.'
+      // Default to 1 attack unless Multiattack is found and parsed.
+      parsedAllowedAttacks = 1; // reset default to single attack
       try {
-        const appliedDice = applyHitParenDiceToBigBad(ocrText);
-        if (appliedDice) tessOutput.textContent += '\n\n(Auto-filled Big Bad damage from detected Hit parentheses)';
-      } catch (e) { console.warn('applyHitParenDiceToBigBad error', e); }
+        const maMatch = /multiattacks?|multiattack[\s\S]{0,120}/i.exec(ocrText);
+        if (maMatch) {
+          // find the first digit or word-number after the match
+          const windowText = ocrText.substring(maMatch.index, Math.min(ocrText.length, maMatch.index + 200));
+          // match digit or word-number (one, two, three)
+          const numMatch = /(?:(\d+)|(?:(one|two|three|four|five|six|seven|eight|nine|ten)))/i.exec(windowText);
+          if (numMatch) {
+            let n = 3;
+            if (numMatch[1]) n = parseInt(numMatch[1],10);
+            else if (numMatch[2]) {
+              const words = {one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10};
+              n = words[numMatch[2].toLowerCase()] || 3;
+            }
+            if (!isNaN(n) && n >= 1 && n <= 3) parsedAllowedAttacks = n; // clamp to 1..3 for our UI
+          }
+        }
+      } catch (e) { console.warn('multiattack parse error', e); }
+
+      if (allowedAttacksDisplay) allowedAttacksDisplay.textContent = `Allowed attacks: ${parsedAllowedAttacks}`;
+      // Immediately enforce the parsed allowed attacks so the UI/roll buttons reflect it
+      try { enforceAllowedAttacks(parsedAllowedAttacks); } catch (e) { console.warn('enforceAllowedAttacks error', e); }
+
+      // helper to run the auto-fill operations for a chosen attack type (null = no filter)
+      const runAutoFillFor = (attackType)=>{
+        try {
+          const applied = applyWeaponAttackToBigBad(ocrText, attackType);
+          if (applied) tessOutput.textContent += '\n\n(Auto-filled Big Bad to-hit from detected Weapon Attack)';
+        } catch (e) { console.warn('applyWeaponAttackToBigBad error', e); }
+
+        try {
+          const appliedDice = applyHitParenDiceToBigBad(ocrText, attackType);
+          if (appliedDice) tessOutput.textContent += '\n\n(Auto-filled Big Bad damage from detected Hit parentheses)';
+        } catch (e) { console.warn('applyHitParenDiceToBigBad error', e); }
+      };
+
+      if (hasMelee && hasRanged) {
+        // show modal asking user which to use
+        showMeleeRangedModal().then(choice => {
+          if (!choice) {
+            tessOutput.textContent += '\n\n(Auto-fill canceled by user)';
+            return;
+          }
+          runAutoFillFor(choice); // choice is 'melee' or 'ranged'
+          try { enforceAllowedAttacks(parsedAllowedAttacks); } catch (e) { console.warn(e); }
+        }).catch(err => {
+          console.warn('MR modal error', err);
+          // fallback: do nothing
+        });
+      } else if (hasMelee) {
+        runAutoFillFor('melee');
+        try { enforceAllowedAttacks(parsedAllowedAttacks); } catch (e) { console.warn(e); }
+      } else if (hasRanged) {
+        runAutoFillFor('ranged');
+        try { enforceAllowedAttacks(parsedAllowedAttacks); } catch (e) { console.warn(e); }
+      } else {
+        // no explicit subtype markers, run without filter
+        runAutoFillFor(null);
+        try { enforceAllowedAttacks(parsedAllowedAttacks); } catch (e) { console.warn(e); }
+      }
     } catch (e) {
       tessOutput.textContent = `Error: ${e && e.message ? e.message : e}`;
       console.error(e);
@@ -694,8 +784,45 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  // Apply buttons: allow user to manually trigger apply of melee or ranged auto-fill
+  if (mrApplyMeleeBtn) mrApplyMeleeBtn.addEventListener('click', () => {
+    // apply melee auto-fill and enforce allowed attacks
+    applyWeaponAttackToBigBad(tessOutput.textContent || '', 'melee');
+    applyHitParenDiceToBigBad(tessOutput.textContent || '', 'melee');
+    enforceAllowedAttacks(parsedAllowedAttacks);
+  });
+  if (mrApplyRangedBtn) mrApplyRangedBtn.addEventListener('click', () => {
+    applyWeaponAttackToBigBad(tessOutput.textContent || '', 'ranged');
+    applyHitParenDiceToBigBad(tessOutput.textContent || '', 'ranged');
+    enforceAllowedAttacks(parsedAllowedAttacks);
+  });
+
+  // Enforce allowed attacks by disabling or preventing damage rolls for attacks beyond the parsedAllowedAttacks
+  function enforceAllowedAttacks(allowed) {
+    // clamp 1..3
+    const a = Math.min(3, Math.max(1, parseInt(allowed,10) || 3));
+    // for Big Bad: there are three attack buttons inside .bb-dice elements
+    const gens = document.querySelectorAll('#big-bad .bb-dice');
+    gens.forEach((gen, index) => {
+      const btn = gen.querySelector('.bb-roll-btn');
+      const result = gen.querySelector('.bb-result');
+      if (!btn) return;
+      if (index + 1 > a) {
+        // disable the button visually and prevent its click handler from triggering damage
+        btn.disabled = true;
+        // also mark result as disabled
+        if (result) result.classList.add('disabled');
+      } else {
+        btn.disabled = false;
+        if (result) result.classList.remove('disabled');
+      }
+    });
+  }
+
   // Helper: find 'Actions' section, then look for 'Weapon attack' and extract +N modifier
+  // Accepts optional attackType ('melee'|'ranged'|null) as second argument to prefer subtype lines
   function applyWeaponAttackToBigBad(text) {
+    const attackType = arguments.length > 1 ? arguments[1] : null;
     if (!text) return false;
     const lower = text.toLowerCase();
     const actionsIdx = lower.indexOf('actions');
@@ -706,14 +833,25 @@ document.addEventListener('DOMContentLoaded', () => {
       search = text.substring(actionsIdx, end);
     }
 
-  // Look specifically for the exact pattern 'Weapon Attack: +6 to hit' (allow small spacing/punctuation variations)
-  const weaponRegex = /weapon\s*attack\s*[:\-]?\s*\+\s*6\s*(?:to hit)?/i;
-  const m = weaponRegex.exec(search);
-  if (!m) return false;
-  // we've matched +6 specifically
-  let v = 6;
+    // Build a basic regex to capture a numeric modifier after 'Weapon Attack'
+    const baseRegex = /weapon\s*attack\s*[:\-]?\s*\+?\s*(\d{1,2})/i;
 
-  // apply to bb-to-hit-1..3
+    let m = null;
+    if (attackType) {
+      // Try to find lines that mention the subtype near the weapon attack
+      const typeRegex = new RegExp(`(?:${attackType})[\s\S]{0,40}?(?:weapon\\s*attack)[\\s\\S]{0,20}?[:\\-]?\\s*\\+?\\s*(\\d{1,2})`, 'i');
+      const mm = typeRegex.exec(search);
+      if (mm) m = mm;
+    }
+
+    if (!m) m = baseRegex.exec(search);
+    if (!m) return false;
+
+    let v = parseInt(m[1], 10);
+    if (isNaN(v)) return false;
+    if (v < 1) v = 1; if (v > 14) v = 14; // clamp
+
+    // apply to bb-to-hit-1..3
     const bb1 = document.getElementById('bb-to-hit-1');
     const bb2 = document.getElementById('bb-to-hit-2');
     const bb3 = document.getElementById('bb-to-hit-3');
@@ -726,30 +864,86 @@ document.addEventListener('DOMContentLoaded', () => {
   // Helper: find parenthesized dice immediately after 'Hit:' tokens and apply to Big Bad damage boxes
   // Matches examples like: "Hit: (1d4 + 2)" or "Hit: (2d6+3)"
   function applyHitParenDiceToBigBad(text) {
+    const attackType = arguments.length > 1 ? arguments[1] : null;
     if (!text) return false;
-    // Search for 'Hit:' occurrences and capture the parenthesized expression immediately following
-    const hitParenRegex = /hit\s*:\s*\(([^)]+)\)/ig;
-    const diceRegex = /^(\d*)\s*[dD]\s*(\d+)(?:\s*([+-])\s*(\d+))?/; // anchored to start of inside
+
+    // Narrow to Actions when possible
+    const lower = text.toLowerCase();
+    const actionsIdx = lower.indexOf('actions');
+    let search = text;
+    if (actionsIdx !== -1) {
+      const end = Math.min(text.length, actionsIdx + 3000);
+      search = text.substring(actionsIdx, end);
+    }
+
+    // find 'Hit' contexts (grab up to ~200 chars after Hit)
+    const hitRegex = /hit\s*[:\-]?\s*([^\n]{0,200})/ig;
+    const diceFinder = /(\d*)\s*[dD]\s*(\d+)(?:\s*([+-])\s*(\d+))?/; // find dice expression
     const matches = [];
-    let m;
-    while ((m = hitParenRegex.exec(text)) !== null) {
-      const inside = m[1].trim();
-      const dm = diceRegex.exec(inside);
+    let hm;
+    while ((hm = hitRegex.exec(search)) !== null) {
+      const hitContext = hm[1].trim();
+
+      // If attackType specified, ensure this 'Hit' occurrence is associated with that subtype
+      if (attackType) {
+        const lookBackStart = Math.max(0, hm.index - 200);
+        const context = search.substring(lookBackStart, Math.min(search.length, hm.index + hm[0].length + 200));
+        const hasTypeNearby = new RegExp(`\\(${attackType}\\)|\\b${attackType}\\b`, 'i').test(context);
+        if (!hasTypeNearby) continue;
+      }
+
+      // prefer parenthesized dice inside hitContext
+      let diceText = null;
+      const pm = /\(([^)]+)\)/.exec(hitContext);
+      if (pm) diceText = pm[1]; else diceText = hitContext;
+
+      const dm = diceFinder.exec(diceText);
       if (dm) {
         const count = dm[1] ? parseInt(dm[1],10) : 1;
         const sides = parseInt(dm[2],10);
         let bonus = 0;
-        if (dm[3] && dm[4]) {
-          const sign = dm[3]; const val = parseInt(dm[4],10) || 0;
-          bonus = (sign === '-') ? -val : val;
-        }
+        if (dm[3] && dm[4]) bonus = (dm[3] === '-') ? -parseInt(dm[4],10) : parseInt(dm[4],10);
         if (!isNaN(count) && !isNaN(sides)) matches.push({count, sides, bonus});
       }
     }
 
-    if (matches.length === 0) return false;
+    // fallback: scan for parenthesized dice anywhere in Actions
+    if (matches.length === 0) {
+      const parenGlobal = /\(([^)]+)\)/g;
+      let pm;
+      while ((pm = parenGlobal.exec(search)) !== null) {
+        const inside = pm[1];
+        const dm = diceFinder.exec(inside);
+        if (dm) {
+          const count = dm[1] ? parseInt(dm[1],10) : 1;
+          const sides = parseInt(dm[2],10);
+          let bonus = 0;
+          if (dm[3] && dm[4]) bonus = (dm[3] === '-') ? -parseInt(dm[4],10) : parseInt(dm[4],10);
+          if (!isNaN(count) && !isNaN(sides)) matches.push({count, sides, bonus});
+        }
+        if (matches.length >= 3) break;
+      }
+    }
 
-    // Apply up to first three matches to damage 1..3
+    // If Multiattack indicates multiple attacks but only one Hit dice was found,
+    // duplicate the first match so it applies to attack 2 (and 3) as well.
+    if (matches.length === 0) return false;
+    if (matches.length === 1 && typeof parsedAllowedAttacks !== 'undefined' && parsedAllowedAttacks > 1) {
+      // duplicate into slots up to parsedAllowedAttacks (max 3)
+      const toFill = Math.min(3, parsedAllowedAttacks);
+      while (matches.length < toFill) matches.push(Object.assign({}, matches[0]));
+    }
+
+    // helper: pick a select value among available options (4/6/8/10/12)
+    function pickSelectValueForSides(sides) {
+      const options = [12,10,8,6,4];
+      if (options.includes(sides)) return String(sides);
+      // pick nearest
+      let nearest = options.reduce((a,b)=> Math.abs(b-sides) < Math.abs(a-sides) ? b : a);
+      return String(nearest);
+    }
+
+    // Apply up to 3 matches to boxes 1..3 (so match[1] -> box2 etc)
     for (let i = 0; i < Math.min(3, matches.length); i++) {
       const ex = matches[i];
       const selId = (i===0)? 'bb-damage-select' : `bb-damage-select-${i+1}`;
@@ -758,7 +952,8 @@ document.addEventListener('DOMContentLoaded', () => {
       const sel = document.getElementById(selId);
       const cnt = document.getElementById(cntId);
       const bonusEl = document.getElementById(bonusId);
-      if (sel) sel.value = String(ex.sides);
+      const selVal = pickSelectValueForSides(ex.sides);
+      if (sel) sel.value = selVal;
       if (cnt) cnt.value = String(ex.count);
       if (bonusEl) bonusEl.value = String(ex.bonus || 0);
       if (sel) sel.dispatchEvent(new Event('change',{bubbles:true}));
@@ -766,5 +961,31 @@ document.addEventListener('DOMContentLoaded', () => {
       if (bonusEl) { bonusEl.dispatchEvent(new Event('input',{bubbles:true})); bonusEl.dispatchEvent(new Event('change',{bubbles:true})); }
     }
     return true;
+  }
+
+  // Show a simple modal asking the user to choose Melee or Ranged. Returns a Promise<string|null>
+  function showMeleeRangedModal() {
+    return new Promise((resolve) => {
+      const modal = document.getElementById('mr-choice-modal');
+      if (!modal) { resolve(null); return; }
+      modal.style.display = 'block';
+      const meleeBtn = document.getElementById('mr-choose-melee');
+      const rangedBtn = document.getElementById('mr-choose-ranged');
+      const cancelBtn = document.getElementById('mr-choose-cancel');
+
+      function clean() {
+        modal.style.display = 'none';
+        meleeBtn.removeEventListener('click', onMelee);
+        rangedBtn.removeEventListener('click', onRanged);
+        cancelBtn.removeEventListener('click', onCancel);
+      }
+      function onMelee() { clean(); resolve('melee'); }
+      function onRanged() { clean(); resolve('ranged'); }
+      function onCancel() { clean(); resolve(null); }
+
+      meleeBtn.addEventListener('click', onMelee);
+      rangedBtn.addEventListener('click', onRanged);
+      cancelBtn.addEventListener('click', onCancel);
+    });
   }
 });
