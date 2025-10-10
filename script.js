@@ -686,20 +686,36 @@ document.addEventListener('DOMContentLoaded', () => {
       tessOutput.textContent = 'Recognizing...';
       const { data } = await worker.recognize(url);
       const ocrText = data && data.text ? data.text : '';
-      tessOutput.textContent = ocrText || '(no text)';
+      // Trim everything above the first 'Multiattack' occurrence if present
+      let processedText = ocrText || '';
+      try {
+        const lower = processedText.toLowerCase();
+        const idx = lower.indexOf('multiattack');
+        if (idx !== -1) {
+          processedText = processedText.substring(idx);
+          tessOutput.textContent = processedText || '(no text)';
+          tessOutput.textContent += '\n\n(Trimmed text to start at Multiattack)';
+        } else {
+          tessOutput.textContent = processedText || '(no text)';
+        }
+      } catch (e) {
+        tessOutput.textContent = processedText || '(no text)';
+      }
+      // use processedText for downstream parsing and auto-fill
+      const ocrForParsing = processedText;
 
       // detect whether both (Melee) and (Ranged) appear in the OCR text
-      const hasMelee = /\(\s*melee\s*\)/i.test(ocrText);
-      const hasRanged = /\(\s*ranged\s*\)/i.test(ocrText);
+      const hasMelee = /\(\s*melee\s*\)/i.test(ocrForParsing);
+      const hasRanged = /\(\s*ranged\s*\)/i.test(ocrForParsing);
 
       // Parse Multiattack lines like 'Multiattack. The Blank makes two touch attacks.'
       // Default to 1 attack unless Multiattack is found and parsed.
       parsedAllowedAttacks = 1; // reset default to single attack
       try {
-        const maMatch = /multiattacks?|multiattack[\s\S]{0,120}/i.exec(ocrText);
+        const maMatch = /multiattacks?|multiattack[\s\S]{0,120}/i.exec(ocrForParsing);
         if (maMatch) {
           // find the first digit or word-number after the match
-          const windowText = ocrText.substring(maMatch.index, Math.min(ocrText.length, maMatch.index + 200));
+          const windowText = ocrForParsing.substring(maMatch.index, Math.min(ocrForParsing.length, maMatch.index + 200));
           // match digit or word-number (one, two, three)
           const numMatch = /(?:(\d+)|(?:(one|two|three|four|five|six|seven|eight|nine|ten)))/i.exec(windowText);
           if (numMatch) {
@@ -721,12 +737,12 @@ document.addEventListener('DOMContentLoaded', () => {
       // helper to run the auto-fill operations for a chosen attack type (null = no filter)
       const runAutoFillFor = (attackType)=>{
         try {
-          const applied = applyWeaponAttackToBigBad(ocrText, attackType);
+          const applied = applyWeaponAttackToBigBad(ocrForParsing, attackType);
           if (applied) tessOutput.textContent += '\n\n(Auto-filled Big Bad to-hit from detected Weapon Attack)';
         } catch (e) { console.warn('applyWeaponAttackToBigBad error', e); }
 
         try {
-          const appliedDice = applyHitParenDiceToBigBad(ocrText, attackType);
+          const appliedDice = applyHitParenDiceToBigBad(ocrForParsing, attackType);
           if (appliedDice) tessOutput.textContent += '\n\n(Auto-filled Big Bad damage from detected Hit parentheses)';
         } catch (e) { console.warn('applyHitParenDiceToBigBad error', e); }
       };
@@ -787,13 +803,22 @@ document.addEventListener('DOMContentLoaded', () => {
   // Apply buttons: allow user to manually trigger apply of melee or ranged auto-fill
   if (mrApplyMeleeBtn) mrApplyMeleeBtn.addEventListener('click', () => {
     // apply melee auto-fill and enforce allowed attacks
-    applyWeaponAttackToBigBad(tessOutput.textContent || '', 'melee');
-    applyHitParenDiceToBigBad(tessOutput.textContent || '', 'melee');
+    // Only use the portion starting at 'Multiattack' if present
+    const full = tessOutput.textContent || '';
+    const lower = full.toLowerCase();
+    const idx = lower.indexOf('multiattack');
+    const slice = idx !== -1 ? full.substring(idx) : full;
+    applyWeaponAttackToBigBad(slice, 'melee');
+    applyHitParenDiceToBigBad(slice, 'melee');
     enforceAllowedAttacks(parsedAllowedAttacks);
   });
   if (mrApplyRangedBtn) mrApplyRangedBtn.addEventListener('click', () => {
-    applyWeaponAttackToBigBad(tessOutput.textContent || '', 'ranged');
-    applyHitParenDiceToBigBad(tessOutput.textContent || '', 'ranged');
+    const full = tessOutput.textContent || '';
+    const lower = full.toLowerCase();
+    const idx = lower.indexOf('multiattack');
+    const slice = idx !== -1 ? full.substring(idx) : full;
+    applyWeaponAttackToBigBad(slice, 'ranged');
+    applyHitParenDiceToBigBad(slice, 'ranged');
     enforceAllowedAttacks(parsedAllowedAttacks);
   });
 
