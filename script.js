@@ -97,8 +97,20 @@ document.addEventListener('DOMContentLoaded', () => {
   const dmgDetails3 = document.getElementById('bb-damage-details-3');
   const dmgHistory3 = document.getElementById('bb-damage-history-3');
 
+  // Extra damage box (4)
+  const dmgSelect4 = document.getElementById('bb-damage-select-4');
+  const dmgCountInput4 = document.getElementById('bb-damage-count-4');
+  const dmgBtn4 = document.getElementById('bb-damage-roll-4');
+  const dmgResult4 = document.getElementById('bb-damage-result-4');
+  const dmgDetails4 = document.getElementById('bb-damage-details-4');
+  const dmgHistory4 = document.getElementById('bb-damage-history-4');
+
   if (dmgBtn3) {
     dmgBtn3.addEventListener('click', () => rollDamage(3));
+  }
+
+  if (dmgBtn4) {
+    dmgBtn4.addEventListener('click', () => rollDamage(4));
   }
 
   // Generic damage roll for boxIndex 1..3. label is optional (e.g., 'Attack 1')
@@ -125,6 +137,13 @@ document.addEventListener('DOMContentLoaded', () => {
       detailsEl = document.getElementById('bb-damage-details-3');
       historyElLocal = document.getElementById('bb-damage-history-3');
       bonusEl = document.getElementById('bb-damage-bonus-3');
+    } else if (boxIndex === 4) {
+      selectEl = document.getElementById('bb-damage-select-4');
+      countEl = document.getElementById('bb-damage-count-4');
+      resultElLocal = document.getElementById('bb-damage-result-4');
+      detailsEl = document.getElementById('bb-damage-details-4');
+      historyElLocal = document.getElementById('bb-damage-history-4');
+      bonusEl = document.getElementById('bb-damage-bonus-4');
     } else return;
 
     const sides = parseInt(selectEl.value, 10) || 6;
@@ -167,6 +186,47 @@ document.addEventListener('DOMContentLoaded', () => {
     if (label) {
       addToTurn(totalWithBonus);
     }
+  }
+
+  // Helper to apply extra damage parsed from text: look for the words 'plus' or 'if' then the next parenthesized dice like (2d6+3)
+  function applyExtraDamageFromText(text) {
+    if (!text) return false;
+    const lower = text.toLowerCase();
+    // find the index of 'plus' or 'if' after Multiattack (we already trim earlier)
+    const keywords = ['plus', 'if'];
+    let kwIdx = -1;
+    for (const kw of keywords) {
+      const i = lower.indexOf(kw);
+      if (i !== -1 && (kwIdx === -1 || i < kwIdx)) kwIdx = i;
+    }
+    // If not found, fallback to searching for any parenthesized dice in the text
+    const searchFrom = kwIdx !== -1 ? kwIdx : 0;
+    const sub = text.substring(searchFrom);
+    const parenDice = /\((\s*\d+\s*[dD]\s*\d+(?:\s*[+-]\s*\d+)?\s*)\)/.exec(sub);
+    if (!parenDice) return false;
+    const inside = parenDice[1];
+    // parse count, sides, bonus
+    const dm = /(\d+)\s*[dD]\s*(\d+)(?:\s*([+-])\s*(\d+))?/.exec(inside);
+    if (!dm) return false;
+    const count = parseInt(dm[1],10);
+    const sides = parseInt(dm[2],10);
+    let bonus = 0;
+    if (dm[3] && dm[4]) bonus = (dm[3] === '-') ? -parseInt(dm[4],10) : parseInt(dm[4],10);
+
+    // apply to box 4 controls
+    const sel = document.getElementById('bb-damage-select-4');
+    const cnt = document.getElementById('bb-damage-count-4');
+    const bonusEl = document.getElementById('bb-damage-bonus-4');
+    if (sel) {
+      // pick nearest supported sides (12/10/8/6/4)
+      const options = [12,10,8,6,4];
+      let pick = options.reduce((a,b)=> Math.abs(b-sides) < Math.abs(a-sides) ? b : a);
+      sel.value = String(pick);
+      sel.dispatchEvent(new Event('change',{bubbles:true}));
+    }
+    if (cnt) { cnt.value = String(count); cnt.dispatchEvent(new Event('input',{bubbles:true})); }
+    if (bonusEl) { bonusEl.value = String(bonus || 0); bonusEl.dispatchEvent(new Event('input',{bubbles:true})); bonusEl.dispatchEvent(new Event('change',{bubbles:true})); }
+    return true;
   }
 
   // Turn damage tracking
@@ -665,6 +725,112 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // parsed from OCR: how many attacks to allow for multiattack (default 1 unless Multiattack found)
   let parsedAllowedAttacks = 1;
+  // last parsed multiattack slot assignments (array of weapon names for each attack slot)
+  let lastMultiattackSlots = null;
+  // last parsed weapon hit blocks: { nameLower: { name, toHit, count, sides, bonus } }
+  let lastWeaponHits = {};
+
+  // Parse weapon hit blocks like "Bite. Melee Weapon Attack: +10 ... Hit: (2d6+3)" and return a map
+  function parseWeaponHits(text) {
+    const out = {};
+    if (!text) return out;
+    // Look for lines that start with a capitalized name followed by a dot, then contain 'Hit'
+    // We'll scan the text for occurrences of 'Hit' and look backwards for a name header
+    const lines = text.split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (/\bHit\b[:\-]/i.test(line)) {
+        // search upward for a name line within previous 2 lines
+        let name = null;
+        for (let j = i; j >= Math.max(0, i-3); j--) {
+          const ln = lines[j].trim();
+          const m = /^([A-Z][A-Za-z0-9'\- ]{1,40})\./.exec(ln);
+          if (m) { name = m[1].trim(); break; }
+        }
+        // find to-hit nearby (Weapon Attack: +N)
+        const context = lines.slice(Math.max(0,i-3), Math.min(lines.length, i+2)).join(' ');
+        const th = /weapon\s*attack[\s\S]{0,40}?\+\s*(\d{1,2})/i.exec(context);
+        const toHit = th ? parseInt(th[1],10) : null;
+        // find parenthesized dice in the Hit line or context
+        const paren = /\((\s*\d+\s*[dD]\s*\d+(?:\s*[+-]\s*\d+)?\s*)\)/.exec(line) || /\((\s*\d+\s*[dD]\s*\d+(?:\s*[+-]\s*\d+)?\s*)\)/.exec(context);
+        if (paren) {
+          const inside = paren[1];
+          const dm = /(\d+)\s*[dD]\s*(\d+)(?:\s*([+-])\s*(\d+))?/.exec(inside);
+          if (dm) {
+            const count = parseInt(dm[1],10);
+            const sides = parseInt(dm[2],10);
+            let bonus = 0;
+            if (dm[3] && dm[4]) bonus = (dm[3] === '-') ? -parseInt(dm[4],10) : parseInt(dm[4],10);
+            if (name) out[name.toLowerCase()] = { name, toHit, count, sides, bonus };
+          }
+        }
+      }
+    }
+    return out;
+  }
+
+  // Parse a Multiattack sentence and return total attacks and slot assignments.
+  // Example target text (already trimmed to start at 'Multiattack'):
+  // "Multiattack. The Blank1 makes three melee attacks: two with its Blank2 and one with its Blank3."
+  function parseMultiattackFromText(text) {
+    if (!text) return null;
+    const lower = text.toLowerCase();
+    const maIdx = lower.indexOf('multiattack');
+    if (maIdx === -1) return null;
+    // take a reasonable window after 'Multiattack'
+    const windowText = text.substring(maIdx, Math.min(text.length, maIdx + 300));
+
+    // Find total number of attacks (digit or word)
+    const numMatch = /(?:makes|makes?\s+the|can\s+make|makes?\s+another)?\s*(?:[A-Za-z0-9'"\- ]{0,40})?(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)/i.exec(windowText);
+    let total = null;
+    if (numMatch) {
+      const nm = numMatch[0].match(/(\d+)|(one|two|three|four|five|six|seven|eight|nine|ten)/i);
+      if (nm) {
+        if (nm[1]) total = parseInt(nm[1],10);
+        else if (nm[2]) {
+          const words = {one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10};
+          total = words[nm[2].toLowerCase()] || null;
+        }
+      }
+    }
+
+    // Find assignments like 'two with its Bite' and 'one with its Claws'
+    const assigns = [];
+    const assignRegex = /(\b(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b)\s+with\s+(?:its\s+)?([A-Za-z0-9'\- ]+?)(?=\s+and\b|,|\.|;|$)/ig;
+    let am;
+    while ((am = assignRegex.exec(windowText)) !== null) {
+      const cntWord = am[1];
+      let cnt = parseInt(cntWord,10);
+      if (isNaN(cnt)) {
+        const words = {one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10};
+        cnt = words[cntWord.toLowerCase()] || 0;
+      }
+      let weapon = am[2].trim();
+      // Trim trailing words like 'attacks' if OCR included them
+      weapon = weapon.replace(/\b(attacks?|attack|weapon)\b/i, '').trim();
+      if (weapon) assigns.push({count: cnt, weapon});
+    }
+
+    // Build slot array
+    if (total === null && assigns.length > 0) {
+      // sum counts
+      const s = assigns.reduce((acc,a)=>acc + (a.count||0),0);
+      total = s || null;
+    }
+    if (!total) return null;
+    const slots = [];
+    for (const a of assigns) {
+      for (let i=0;i<(a.count||0);i++) slots.push(a.weapon);
+    }
+    // if slots fewer than total, fill remaining with first weapon if present, else null
+    while (slots.length < total) {
+      if (slots.length > 0) slots.push(slots[0]); else slots.push(null);
+    }
+    // if more slots than total, truncate
+    if (slots.length > total) slots.length = total;
+
+    return { total, slots };
+  }
 
   async function runTesseractOnUrl(url) {
     if (!url) { tessOutput.textContent = 'Please provide an image URL.'; return; }
@@ -712,20 +878,27 @@ document.addEventListener('DOMContentLoaded', () => {
       // Default to 1 attack unless Multiattack is found and parsed.
       parsedAllowedAttacks = 1; // reset default to single attack
       try {
-        const maMatch = /multiattacks?|multiattack[\s\S]{0,120}/i.exec(ocrForParsing);
-        if (maMatch) {
-          // find the first digit or word-number after the match
-          const windowText = ocrForParsing.substring(maMatch.index, Math.min(ocrForParsing.length, maMatch.index + 200));
-          // match digit or word-number (one, two, three)
-          const numMatch = /(?:(\d+)|(?:(one|two|three|four|five|six|seven|eight|nine|ten)))/i.exec(windowText);
-          if (numMatch) {
-            let n = 3;
-            if (numMatch[1]) n = parseInt(numMatch[1],10);
-            else if (numMatch[2]) {
-              const words = {one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10};
-              n = words[numMatch[2].toLowerCase()] || 3;
+        // Prefer a more structured parse of the Multiattack sentence
+        const maParsed = parseMultiattackFromText(ocrForParsing);
+        if (maParsed) {
+          parsedAllowedAttacks = Math.min(3, Math.max(1, parseInt(maParsed.total,10) || 1));
+          lastMultiattackSlots = maParsed.slots.slice(0, parsedAllowedAttacks);
+        } else {
+          const maMatch = /multiattacks?|multiattack[\s\S]{0,120}/i.exec(ocrForParsing);
+          if (maMatch) {
+            // fallback: find the first digit or word-number after the match
+            const windowText = ocrForParsing.substring(maMatch.index, Math.min(ocrForParsing.length, maMatch.index + 200));
+            // match digit or word-number (one, two, three)
+            const numMatch = /(?:(\d+)|(?:(one|two|three|four|five|six|seven|eight|nine|ten)))/i.exec(windowText);
+            if (numMatch) {
+              let n = 3;
+              if (numMatch[1]) n = parseInt(numMatch[1],10);
+              else if (numMatch[2]) {
+                const words = {one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10};
+                n = words[numMatch[2].toLowerCase()] || 3;
+              }
+              if (!isNaN(n) && n >= 1 && n <= 3) parsedAllowedAttacks = n; // clamp to 1..3 for our UI
             }
-            if (!isNaN(n) && n >= 1 && n <= 3) parsedAllowedAttacks = n; // clamp to 1..3 for our UI
           }
         }
       } catch (e) { console.warn('multiattack parse error', e); }
@@ -736,6 +909,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
       // helper to run the auto-fill operations for a chosen attack type (null = no filter)
       const runAutoFillFor = (attackType)=>{
+        // parse named weapon blocks so we can map assignments
+        try {
+          lastWeaponHits = parseWeaponHits(ocrForParsing);
+        } catch (e) { lastWeaponHits = {}; }
         try {
           const applied = applyWeaponAttackToBigBad(ocrForParsing, attackType);
           if (applied) tessOutput.textContent += '\n\n(Auto-filled Big Bad to-hit from detected Weapon Attack)';
@@ -745,6 +922,19 @@ document.addEventListener('DOMContentLoaded', () => {
           const appliedDice = applyHitParenDiceToBigBad(ocrForParsing, attackType);
           if (appliedDice) tessOutput.textContent += '\n\n(Auto-filled Big Bad damage from detected Hit parentheses)';
         } catch (e) { console.warn('applyHitParenDiceToBigBad error', e); }
+
+        try {
+          const extraApplied = applyExtraDamageFromText(ocrForParsing);
+          if (extraApplied) tessOutput.textContent += '\n\n(Auto-filled Extra Damage box from detected parenthesized dice)';
+        } catch (e) { console.warn('applyExtraDamageFromText error', e); }
+
+        // If we have multiattack slot info and weapon hits, apply each weapon's hit dice to the corresponding boxes
+        try {
+          if (lastMultiattackSlots && Object.keys(lastWeaponHits || {}).length > 0) {
+            applyWeaponHitsToSlots(lastMultiattackSlots, lastWeaponHits);
+            tessOutput.textContent += '\n\n(Auto-filled damage boxes based on Multiattack assignments)';
+          }
+        } catch (e) { console.warn('applyWeaponHitsToSlots error', e); }
       };
 
       if (hasMelee && hasRanged) {
@@ -810,6 +1000,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const slice = idx !== -1 ? full.substring(idx) : full;
     applyWeaponAttackToBigBad(slice, 'melee');
     applyHitParenDiceToBigBad(slice, 'melee');
+    try {
+      const extraApplied = applyExtraDamageFromText(slice);
+      if (extraApplied) tessOutput.textContent += '\n\n(Manual apply: Extra Damage populated)';
+    } catch (e) { console.warn('applyExtraDamageFromText error', e); }
     enforceAllowedAttacks(parsedAllowedAttacks);
   });
   if (mrApplyRangedBtn) mrApplyRangedBtn.addEventListener('click', () => {
@@ -819,6 +1013,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const slice = idx !== -1 ? full.substring(idx) : full;
     applyWeaponAttackToBigBad(slice, 'ranged');
     applyHitParenDiceToBigBad(slice, 'ranged');
+    try {
+      const extraApplied = applyExtraDamageFromText(slice);
+      if (extraApplied) tessOutput.textContent += '\n\n(Manual apply: Extra Damage populated)';
+    } catch (e) { console.warn('applyExtraDamageFromText error', e); }
     enforceAllowedAttacks(parsedAllowedAttacks);
   });
 
@@ -883,6 +1081,45 @@ document.addEventListener('DOMContentLoaded', () => {
     if (bb1) { bb1.value = String(v); bb1.dispatchEvent(new Event('input',{bubbles:true})); bb1.dispatchEvent(new Event('change',{bubbles:true})); }
     if (bb2) { bb2.value = String(v); bb2.dispatchEvent(new Event('input',{bubbles:true})); bb2.dispatchEvent(new Event('change',{bubbles:true})); }
     if (bb3) { bb3.value = String(v); bb3.dispatchEvent(new Event('input',{bubbles:true})); bb3.dispatchEvent(new Event('change',{bubbles:true})); }
+    return true;
+  }
+
+  // Apply weapon hit info to damage boxes according to slots array (e.g., ['bite','bite','claws'])
+  function applyWeaponHitsToSlots(slots, weaponHits) {
+    if (!slots || !Array.isArray(slots)) return false;
+    // weaponHits keyed by lowercase name
+    function pickSelectValueForSides(sides) {
+      const options = [12,10,8,6,4];
+      if (options.includes(sides)) return String(sides);
+      return String(options.reduce((a,b)=> Math.abs(b-sides) < Math.abs(a-sides) ? b : a));
+    }
+    for (let i=0;i<Math.min(3, slots.length); i++) {
+      const weapon = slots[i];
+      if (!weapon) continue;
+      // normalize weapon name: lowercase, trim, remove trailing punctuation
+      let key = weapon.toLowerCase().trim().replace(/[\.\,;:]$/,'');
+      let info = weaponHits[key];
+      // try some tolerant variants: singular/plural
+      if (!info) {
+        if (key.endsWith('s')) {
+          const alt = key.slice(0, -1);
+          info = weaponHits[alt];
+        } else {
+          const alt = key + 's';
+          info = weaponHits[alt];
+        }
+      }
+      if (!info) continue;
+      const selId = (i===0)? 'bb-damage-select' : `bb-damage-select-${i+1}`;
+      const cntId = (i===0)? 'bb-damage-count' : `bb-damage-count-${i+1}`;
+      const bonusId = `bb-damage-bonus-${i+1}`;
+      const sel = document.getElementById(selId);
+      const cnt = document.getElementById(cntId);
+      const bonusEl = document.getElementById(bonusId);
+      if (sel) { sel.value = pickSelectValueForSides(info.sides); sel.dispatchEvent(new Event('change',{bubbles:true})); }
+      if (cnt) { cnt.value = String(info.count || 1); cnt.dispatchEvent(new Event('input',{bubbles:true})); }
+      if (bonusEl) { bonusEl.value = String(info.bonus || 0); bonusEl.dispatchEvent(new Event('input',{bubbles:true})); bonusEl.dispatchEvent(new Event('change',{bubbles:true})); }
+    }
     return true;
   }
 

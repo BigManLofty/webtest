@@ -71,6 +71,7 @@
                     </div>
                 </div>
             </div>
+            
         </section>
         <section id="big-bad">
             <h2>Big Bad</h2>
@@ -207,6 +208,34 @@
                     <div id="bb-damage-result-3" class="bb-result">—</div>
                     <div class="bb-damage-details" id="bb-damage-details-3"></div>
                     <ul id="bb-damage-history-3" class="bb-history"></ul>
+                </div>
+            </div>
+            <!-- Extra damage box (4) -->
+            <div class="bb-damage">
+                <h3>Extra Damage</h3>
+                <div class="bb-damage-controls">
+                    <label for="bb-damage-select-4">Dice:</label>
+                    <select id="bb-damage-select-4" aria-label="Damage dice selector 4">
+                        <option value="12">1d12</option>
+                        <option value="10">1d10</option>
+                        <option value="8">1d8</option>
+                        <option value="6" selected>1d6</option>
+                        <option value="4">1d4</option>
+                    </select>
+
+                    <label for="bb-damage-count-4">Count:</label>
+                    <input id="bb-damage-count-4" type="number" min="1" value="1" aria-label="Number of dice to roll 4">
+
+                    <button id="bb-damage-roll-4">Roll Damage</button>
+                    <label for="bb-damage-bonus-4">Bonus to damage:
+                        <input id="bb-damage-bonus-4" type="number" value="0" aria-label="Bonus to damage 4">
+                    </label>
+                </div>
+
+                <div class="bb-damage-output">
+                    <div id="bb-damage-result-4" class="bb-result">—</div>
+                    <div class="bb-damage-details" id="bb-damage-details-4"></div>
+                    <ul id="bb-damage-history-4" class="bb-history"></ul>
                 </div>
             </div>
             <div class="bb-attack-all-wrap">
