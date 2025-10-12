@@ -182,8 +182,8 @@ document.addEventListener('DOMContentLoaded', () => {
     void resultElLocal.offsetWidth;
     resultElLocal.classList.add('pulse');
 
-    // If label supplied (attack-triggered), add to turn total using totalWithBonus
-    if (label) {
+    // If label supplied (attack-triggered) or this is the Extra Damage box (4), add to turn total using totalWithBonus
+    if (label || boxIndex === 4) {
       addToTurn(totalWithBonus);
     }
   }
@@ -244,6 +244,87 @@ document.addEventListener('DOMContentLoaded', () => {
     // also accumulate into encounter total so it grows with every damage roll
     encounterTotal += value;
     if (encounterValueEl) encounterValueEl.textContent = String(encounterTotal);
+  }
+
+  // Add to namespaced turn/encounter totals if prefix provided ('' for big bad)
+  function addToTurnPrefix(prefix, value) {
+    const p = prefix || '';
+    if (!p) { addToTurn(value); return; }
+    const turnEl = document.getElementById(`${p}bb-damage-turn-value`);
+    const encEl = document.getElementById(`${p}bb-damage-encounter-value`);
+    if (turnEl) {
+      const cur = parseInt(turnEl.textContent,10) || 0;
+      turnEl.textContent = String(cur + value);
+    }
+    if (encEl) {
+      const cur2 = parseInt(encEl.textContent,10) || 0;
+      encEl.textContent = String(cur2 + value);
+    }
+  }
+
+  // Roll an extra damage block directly (doesn't touch extra box inputs) and update histories and totals
+  function rollExtraDirect(prefix, extra, label) {
+    if (!extra || !extra.count || !extra.sides) return null;
+    const p = prefix || '';
+    const rolls = [];
+    for (let i=0;i<extra.count;i++) rolls.push(rollDice(extra.sides));
+    const sum = rolls.reduce((a,b)=>a+b,0);
+    const total = sum + (extra.bonus || 0);
+    // prepend to an appropriate history element: prefer per-generator history if available
+    let historyEl = null;
+    if (!p) {
+      // Big Bad: append to extra history list if exists, otherwise to first gen history
+      historyEl = document.getElementById('bb-damage-history-4') || document.querySelector('#big-bad .bb-history');
+    } else {
+      historyEl = document.getElementById(`${p}bb-damage-history-4`) || document.querySelector(`#${p.replace(/_$/,'') || ''} .bb-history`);
+    }
+    if (historyEl) {
+      const li = document.createElement('li');
+      const typeText = extra.type ? ` ${extra.type}` : '';
+      li.textContent = `${label || 'Extra'}: ${extra.count}d${extra.sides}${extra.bonus?` + ${extra.bonus}`:''} ⇒ ${total} [${rolls.join(', ')}]${typeText}`;
+      historyEl.prepend(li);
+      while (historyEl.children.length > 20) historyEl.removeChild(historyEl.lastChild);
+    }
+    // Also update the visible Extra Damage box for this prefix so the UI shows the contribution
+    try {
+      const resultId = `${p}bb-damage-result-4`;
+      const detailsId = `${p}bb-damage-details-4`;
+      const resultEl = document.getElementById(resultId);
+      const detailsEl = document.getElementById(detailsId);
+      if (resultEl) {
+        resultEl.textContent = String(total);
+        resultEl.classList.remove('pulse'); void resultEl.offsetWidth; resultEl.classList.add('pulse');
+      }
+      if (detailsEl) {
+        detailsEl.textContent = `(${rolls.join(' + ')}${extra.bonus?` + ${extra.bonus}`:''})`;
+      }
+    } catch (e) { /* ignore UI update errors */ }
+    // update totals
+    addToTurnPrefix(prefix, total);
+    return total;
+  }
+
+  // Given an attack index (0-based) and optional prefix, roll any extra damage associated with the mapped weapon
+  function rollExtraForAttack(prefix, idx) {
+    try {
+      if (!lastMultiattackSlots || !lastWeaponHits) return null;
+      const weapon = lastMultiattackSlots[idx];
+      if (!weapon) return null;
+      const key = weapon.toLowerCase().trim().replace(/[\.\,;:]$/,'');
+      let info = lastWeaponHits[key];
+      if (!info) {
+        if (key.endsWith('s')) info = lastWeaponHits[key.slice(0,-1)]; else info = lastWeaponHits[key + 's'];
+      }
+      if (!info || !info.extra) return null;
+      // Only roll the extra if the slot was marked pending by OCR ('plus') or if a generic pending flag was set
+      if (!pendingExtrasPerSlot[idx] && !extraDamagePendingGeneric) return null;
+      // Roll the extra directly (includes bonus) and update totals/history
+      const label = `Extra (${info.name})`;
+      const total = rollExtraDirect(prefix, info.extra, label);
+      // If we used the generic pending flag, clear it so Attack All doesn't duplicate
+      if (extraDamagePendingGeneric) extraDamagePendingGeneric = false;
+      return total;
+    } catch (e) { console.warn('rollExtraForAttack error', e); return null; }
   }
 
   function resetTurn() {
@@ -380,6 +461,15 @@ document.addEventListener('DOMContentLoaded', () => {
         if ((idx + 1) <= parsedAllowedAttacks) {
           // rollDamage(boxIndex = idx+1) and label it Attack N
           rollDamage(idx + 1, `Attack ${idx + 1}`);
+          try {
+            const extraTotal = rollExtraForAttack('', idx);
+            if (!extraTotal) {
+              // fallback: add current Extra Damage box (box 4) value to totals automatically
+              const resEl = document.getElementById('bb-damage-result-4');
+              const v = resEl ? parseInt(resEl.textContent, 10) : NaN;
+              if (!isNaN(v)) addToTurnPrefix('', v);
+            }
+          } catch (e) { console.warn('Big Bad: rollExtraForAttack failed', e); }
         } else {
           // not allowed: set damage result to 0 and clear details
           let dmgResEl = null; let dmgDetEl = null;
@@ -414,13 +504,42 @@ document.addEventListener('DOMContentLoaded', () => {
     attackAllBtn.addEventListener('click', () => {
       // start a new turn: reset turn damage
       resetTurn();
+      attackAllInProgress = true;
+      lastAttackAllId += 1;
+      const currentAttackAllId = lastAttackAllId;
 
       // trigger each boss' roll by dispatching click on their button
       bbGens.forEach((gen) => {
         const btn = gen.querySelector('.bb-roll-btn');
         if (btn) btn.click();
       });
+      // after a short delay allow the individual handlers to complete and then post-process extras for hits
+      setTimeout(() => {
+        try {
+          bbGens.forEach((gen, idx) => {
+            // check result element for hit
+            const result = gen.querySelector('.bb-result');
+            if (result && result.classList.contains('hit')) {
+              try {
+                // ensure we don't double-roll the same slot in this Attack All run
+                if (lastExtraRolledBySlot[idx] !== currentAttackAllId) {
+                  rollExtraForAttack('', idx);
+                  lastExtraRolledBySlot[idx] = currentAttackAllId;
+                }
+              } catch (e) { console.warn('AttackAll post-process extra roll failed', e); }
+            }
+          });
+        } finally { attackAllInProgress = false; }
+      }, 80);
       // damage will only be rolled by each attack handler when that attack hits
+      // If a generic extra damage was detected earlier with 'plus', roll it now once and clear the generic flag
+      try {
+        if (extraDamagePendingGeneric) {
+          rollDamage(4, 'Extra');
+          extraDamagePendingGeneric = false;
+          if (tessOutput) tessOutput.textContent += '\n\n(Extra Damage rolled on Attack All)';
+        }
+      } catch (e) { console.warn('Attack All: extra damage roll failed', e); }
     });
   }
 
@@ -430,12 +549,31 @@ document.addEventListener('DOMContentLoaded', () => {
     mediumAttackAllBtn.addEventListener('click', () => {
       const mediumSection = document.getElementById('medium');
       if (!mediumSection) return;
+      attackAllInProgress = true;
+      lastAttackAllId += 1;
+      const currentAttackAllId = lastAttackAllId;
       // find .bb-dice elements within the medium section and click their roll buttons
       const mediumDice = mediumSection.querySelectorAll('.bb-dice');
       mediumDice.forEach((gen) => {
         const btn = gen.querySelector('.bb-roll-btn');
         if (btn) btn.click();
       });
+      setTimeout(() => {
+        try {
+          const mediumDice2 = mediumSection.querySelectorAll('.bb-dice');
+          mediumDice2.forEach((gen, idx) => {
+            const result = gen.querySelector('.bb-result');
+            if (result && result.classList.contains('hit')) {
+              try {
+                if (lastExtraRolledBySlot[idx] !== currentAttackAllId) {
+                  rollExtraForAttack('medium_', idx);
+                  lastExtraRolledBySlot[idx] = currentAttackAllId;
+                }
+              } catch (e) { console.warn('Medium AttackAll extra post-process failed', e); }
+            }
+          });
+        } finally { attackAllInProgress = false; }
+      }, 80);
     });
   }
 
@@ -506,6 +644,14 @@ document.addEventListener('DOMContentLoaded', () => {
         if (isHit === true) {
           if ((idx + 1) <= parsedAllowedAttacks) {
             rollDamagePrefix('medium_', idx+1, `Attack ${idx+1}`);
+            try {
+              const extraTotal = rollExtraForAttack('medium_', idx);
+              if (!extraTotal) {
+                const resEl = document.getElementById('medium_bb-damage-result-4');
+                const v = resEl ? parseInt(resEl.textContent, 10) : NaN;
+                if (!isNaN(v)) addToTurnPrefix('medium_', v);
+              }
+            } catch (e) { console.warn('Medium: rollExtraForAttack failed', e); }
           } else {
             // set corresponding medium damage box to 0
             const idRes = (idx===0)? 'medium_bb-damage-result' : `medium_bb-damage-result-${idx+1}`;
@@ -599,6 +745,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const cur2 = parseInt(encEl.textContent,10) || 0;
         encEl.textContent = String(cur2 + totalWithBonus);
       }
+
+      // Extras for hits are handled by per-attack logic (rollExtraForAttack) to avoid double-rolls
     }
   }
 
@@ -660,6 +808,14 @@ document.addEventListener('DOMContentLoaded', () => {
         if (isHit === true) {
           if ((idx + 1) <= parsedAllowedAttacks) {
             rollDamagePrefix('little_', idx+1, `Attack ${idx+1}`);
+            try {
+              const extraTotal = rollExtraForAttack('little_', idx);
+              if (!extraTotal) {
+                const resEl = document.getElementById('little_bb-damage-result-4');
+                const v = resEl ? parseInt(resEl.textContent, 10) : NaN;
+                if (!isNaN(v)) addToTurnPrefix('little_', v);
+              }
+            } catch (e) { console.warn('Little: rollExtraForAttack failed', e); }
           } else {
             const idRes = (idx===0)? 'little_bb-damage-result' : `little_bb-damage-result-${idx+1}`;
             const idDet = (idx===0)? 'little_bb-damage-details' : `little_bb-damage-details-${idx+1}`;
@@ -704,11 +860,30 @@ document.addEventListener('DOMContentLoaded', () => {
     littleAttackAllBtn.addEventListener('click', () => {
       const littleSection = document.getElementById('little-guys');
       if (!littleSection) return;
+      attackAllInProgress = true;
+      lastAttackAllId += 1;
+      const currentAttackAllId = lastAttackAllId;
       const littleDice = littleSection.querySelectorAll('.bb-dice');
       littleDice.forEach((gen) => {
         const btn = gen.querySelector('.bb-roll-btn');
         if (btn) btn.click();
       });
+      setTimeout(() => {
+        try {
+          const littleDice2 = littleSection.querySelectorAll('.bb-dice');
+          littleDice2.forEach((gen, idx) => {
+            const result = gen.querySelector('.bb-result');
+            if (result && result.classList.contains('hit')) {
+              try {
+                if (lastExtraRolledBySlot[idx] !== currentAttackAllId) {
+                  rollExtraForAttack('little_', idx);
+                  lastExtraRolledBySlot[idx] = currentAttackAllId;
+                }
+              } catch (e) { console.warn('Little AttackAll extra post-process failed', e); }
+            }
+          });
+        } finally { attackAllInProgress = false; }
+      }, 80);
     });
   }
 
@@ -727,8 +902,15 @@ document.addEventListener('DOMContentLoaded', () => {
   let parsedAllowedAttacks = 1;
   // last parsed multiattack slot assignments (array of weapon names for each attack slot)
   let lastMultiattackSlots = null;
-  // last parsed weapon hit blocks: { nameLower: { name, toHit, count, sides, bonus } }
+  // last parsed weapon hit blocks: { nameLower: { name, toHit, count, sides, bonus, extra } }
   let lastWeaponHits = {};
+  // pending flags for extras: per-slot (apply extra when that slot hits) and generic (roll box 4 once on Attack All)
+  let pendingExtrasPerSlot = [false, false, false];
+  let extraDamagePendingGeneric = false;
+  // Track last extra roll source per slot to avoid duplicate rolls during Attack All
+  let lastExtraRolledBySlot = [0,0,0];
+  let lastAttackAllId = 0;
+  let attackAllInProgress = false;
 
   // Parse weapon hit blocks like "Bite. Melee Weapon Attack: +10 ... Hit: (2d6+3)" and return a map
   function parseWeaponHits(text) {
@@ -751,18 +933,50 @@ document.addEventListener('DOMContentLoaded', () => {
         const context = lines.slice(Math.max(0,i-3), Math.min(lines.length, i+2)).join(' ');
         const th = /weapon\s*attack[\s\S]{0,40}?\+\s*(\d{1,2})/i.exec(context);
         const toHit = th ? parseInt(th[1],10) : null;
-        // find parenthesized dice in the Hit line or context
-        const paren = /\((\s*\d+\s*[dD]\s*\d+(?:\s*[+-]\s*\d+)?\s*)\)/.exec(line) || /\((\s*\d+\s*[dD]\s*\d+(?:\s*[+-]\s*\d+)?\s*)\)/.exec(context);
-        if (paren) {
-          const inside = paren[1];
+        // find primary parenthesized dice in the Hit line or context
+        const parenPrimary = /\((\s*\d+\s*[dD]\s*\d+(?:\s*[+-]\s*\d+)?\s*)\)/.exec(line) || /\((\s*\d+\s*[dD]\s*\d+(?:\s*[+-]\s*\d+)?\s*)\)/.exec(context);
+        let primary = null;
+        if (parenPrimary) {
+          const inside = parenPrimary[1];
           const dm = /(\d+)\s*[dD]\s*(\d+)(?:\s*([+-])\s*(\d+))?/.exec(inside);
           if (dm) {
             const count = parseInt(dm[1],10);
             const sides = parseInt(dm[2],10);
             let bonus = 0;
             if (dm[3] && dm[4]) bonus = (dm[3] === '-') ? -parseInt(dm[4],10) : parseInt(dm[4],10);
-            if (name) out[name.toLowerCase()] = { name, toHit, count, sides, bonus };
+            primary = { count, sides, bonus };
           }
+        }
+        // look for an extra parenthesized dice after the word 'plus' within the same Hit context
+        let extra = null;
+        const plusMatch = /plus\s*\(?([^\)]*\(\s*\d+\s*[dD]\s*\d+(?:\s*[+-]\s*\d+)?\s*\)[^\)]*)\)?/i.exec(line + ' ' + context);
+        if (plusMatch) {
+          const pm = /\((\s*\d+\s*[dD]\s*\d+(?:\s*[+-]\s*\d+)?\s*)\)/.exec(plusMatch[1]);
+          if (pm) {
+            const inside2 = pm[1];
+            const dm2 = /(\d+)\s*[dD]\s*(\d+)(?:\s*([+-])\s*(\d+))?/.exec(inside2);
+            if (dm2) {
+              const count2 = parseInt(dm2[1],10);
+              const sides2 = parseInt(dm2[2],10);
+              let bonus2 = 0;
+              if (dm2[3] && dm2[4]) bonus2 = (dm2[3] === '-') ? -parseInt(dm2[4],10) : parseInt(dm2[4],10);
+              // try to capture the damage type (word before 'damage')
+              let extraType = null;
+              const typeMatch = /\)\s*([A-Za-z]+)\s+damage/i.exec(plusMatch[1]);
+              if (typeMatch) extraType = typeMatch[1].toLowerCase();
+              extra = { count: count2, sides: sides2, bonus: bonus2, type: extraType };
+            }
+          }
+        }
+        // look for nearby save text (e.g., 'The target must succeed on a dc 20 strength saving throw or be pulled...')
+        let saveNote = null;
+        const saveRegex = /(the target must succeed on a dc\s*\d+[^\.\n]*[\.\n]?)/i;
+        const saveCtx = (lines.slice(i, Math.min(lines.length, i+4)).join(' '));
+        const sMatch = saveRegex.exec(saveCtx);
+        if (sMatch) saveNote = sMatch[1].trim();
+        // assemble output
+        if (name && primary) {
+          out[name.toLowerCase()] = { name, toHit, count: primary.count, sides: primary.sides, bonus: primary.bonus, extra, saveNote };
         }
       }
     }
@@ -925,13 +1139,23 @@ document.addEventListener('DOMContentLoaded', () => {
 
         try {
           const extraApplied = applyExtraDamageFromText(ocrForParsing);
-          if (extraApplied) tessOutput.textContent += '\n\n(Auto-filled Extra Damage box from detected parenthesized dice)';
+          if (extraApplied) {
+            tessOutput.textContent += '\n\n(Auto-filled Extra Damage box from detected parenthesized dice)';
+            try {
+              if (/\bplus\b/i.test(ocrForParsing)) {
+                // mark generic extra to roll once on Attack All
+                extraDamagePendingGeneric = true;
+                tessOutput.textContent += '\n\n(Extra Damage pending; will roll when Attack All is pressed)';
+              }
+            } catch (e) { console.warn('auto-roll extra damage error', e); }
+          }
         } catch (e) { console.warn('applyExtraDamageFromText error', e); }
 
         // If we have multiattack slot info and weapon hits, apply each weapon's hit dice to the corresponding boxes
         try {
           if (lastMultiattackSlots && Object.keys(lastWeaponHits || {}).length > 0) {
-            applyWeaponHitsToSlots(lastMultiattackSlots, lastWeaponHits);
+            const plusDetected = /\bplus\b/i.test(ocrForParsing);
+            applyWeaponHitsToSlots(lastMultiattackSlots, lastWeaponHits, plusDetected);
             tessOutput.textContent += '\n\n(Auto-filled damage boxes based on Multiattack assignments)';
           }
         } catch (e) { console.warn('applyWeaponHitsToSlots error', e); }
@@ -1002,8 +1226,28 @@ document.addEventListener('DOMContentLoaded', () => {
     applyHitParenDiceToBigBad(slice, 'melee');
     try {
       const extraApplied = applyExtraDamageFromText(slice);
-      if (extraApplied) tessOutput.textContent += '\n\n(Manual apply: Extra Damage populated)';
+      if (extraApplied) {
+        tessOutput.textContent += '\n\n(Manual apply: Extra Damage populated)';
+        if (/\bplus\b/i.test(slice)) { extraDamagePendingGeneric = true; tessOutput.textContent += '\n\n(Manual apply: Extra Damage pending; will roll when Attack All is pressed)'; }
+      }
     } catch (e) { console.warn('applyExtraDamageFromText error', e); }
+
+    // Also parse named weapon hits and Multiattack so per-slot extras can be set
+    try {
+      lastWeaponHits = parseWeaponHits(slice);
+      const maParsed = parseMultiattackFromText(slice);
+      if (maParsed) {
+        parsedAllowedAttacks = Math.min(3, Math.max(1, parseInt(maParsed.total,10) || 1));
+        lastMultiattackSlots = maParsed.slots.slice(0, parsedAllowedAttacks);
+      }
+      const plusDetected = /\bplus\b/i.test(slice);
+      if (lastMultiattackSlots && Object.keys(lastWeaponHits || {}).length > 0) {
+        // reset per-slot pending array
+        pendingExtrasPerSlot = [false, false, false];
+        applyWeaponHitsToSlots(lastMultiattackSlots, lastWeaponHits, plusDetected);
+        tessOutput.textContent += '\n\n(Manual apply: Auto-filled damage boxes based on Multiattack assignments)';
+      }
+    } catch (e) { console.warn('manual apply weaponHits/multiattack error', e); }
     enforceAllowedAttacks(parsedAllowedAttacks);
   });
   if (mrApplyRangedBtn) mrApplyRangedBtn.addEventListener('click', () => {
@@ -1015,8 +1259,27 @@ document.addEventListener('DOMContentLoaded', () => {
     applyHitParenDiceToBigBad(slice, 'ranged');
     try {
       const extraApplied = applyExtraDamageFromText(slice);
-      if (extraApplied) tessOutput.textContent += '\n\n(Manual apply: Extra Damage populated)';
+      if (extraApplied) {
+        tessOutput.textContent += '\n\n(Manual apply: Extra Damage populated)';
+        if (/\bplus\b/i.test(slice)) { extraDamagePendingGeneric = true; tessOutput.textContent += '\n\n(Manual apply: Extra Damage pending; will roll when Attack All is pressed)'; }
+      }
     } catch (e) { console.warn('applyExtraDamageFromText error', e); }
+
+    // Also parse and apply multiattack/weapon hits for ranged manual apply
+    try {
+      lastWeaponHits = parseWeaponHits(slice);
+      const maParsed = parseMultiattackFromText(slice);
+      if (maParsed) {
+        parsedAllowedAttacks = Math.min(3, Math.max(1, parseInt(maParsed.total,10) || 1));
+        lastMultiattackSlots = maParsed.slots.slice(0, parsedAllowedAttacks);
+      }
+      const plusDetected = /\bplus\b/i.test(slice);
+      if (lastMultiattackSlots && Object.keys(lastWeaponHits || {}).length > 0) {
+        pendingExtrasPerSlot = [false, false, false];
+        applyWeaponHitsToSlots(lastMultiattackSlots, lastWeaponHits, plusDetected);
+        tessOutput.textContent += '\n\n(Manual apply: Auto-filled damage boxes based on Multiattack assignments)';
+      }
+    } catch (e) { console.warn('manual apply weaponHits/multiattack error', e); }
     enforceAllowedAttacks(parsedAllowedAttacks);
   });
 
@@ -1085,7 +1348,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // Apply weapon hit info to damage boxes according to slots array (e.g., ['bite','bite','claws'])
-  function applyWeaponHitsToSlots(slots, weaponHits) {
+  function applyWeaponHitsToSlots(slots, weaponHits, plusDetected) {
     if (!slots || !Array.isArray(slots)) return false;
     // weaponHits keyed by lowercase name
     function pickSelectValueForSides(sides) {
@@ -1119,6 +1382,28 @@ document.addEventListener('DOMContentLoaded', () => {
       if (sel) { sel.value = pickSelectValueForSides(info.sides); sel.dispatchEvent(new Event('change',{bubbles:true})); }
       if (cnt) { cnt.value = String(info.count || 1); cnt.dispatchEvent(new Event('input',{bubbles:true})); }
       if (bonusEl) { bonusEl.value = String(info.bonus || 0); bonusEl.dispatchEvent(new Event('input',{bubbles:true})); bonusEl.dispatchEvent(new Event('change',{bubbles:true})); }
+
+      // write a human-friendly damage description into the details area for this attack slot
+      const detailsId = (i===0)? 'bb-damage-details' : `bb-damage-details-${i+1}`;
+      const detailsEl = document.getElementById(detailsId);
+      if (detailsEl) {
+        let text = `${info.count}d${info.sides}${info.bonus? ` + ${info.bonus}` : ''}`;
+        if (info.extra && info.extra.type) text += ` plus ${info.extra.count}d${info.extra.sides}${info.extra.bonus?` + ${info.extra.bonus}`:''} ${info.extra.type}`;
+        if (info.saveNote) text += ` — ${info.saveNote}`;
+        detailsEl.textContent = text;
+      }
+
+      // If this weapon includes an 'extra' damage block, populate the global extra damage box (first extra wins)
+      if (info.extra && document.getElementById('bb-damage-count-4')) {
+        const sel4 = document.getElementById('bb-damage-select-4');
+        const cnt4 = document.getElementById('bb-damage-count-4');
+        const bonus4 = document.getElementById('bb-damage-bonus-4');
+        if (sel4) { const pick = pickSelectValueForSides(info.extra.sides); sel4.value = pick; sel4.dispatchEvent(new Event('change',{bubbles:true})); }
+        if (cnt4) { cnt4.value = String(info.extra.count || 1); cnt4.dispatchEvent(new Event('input',{bubbles:true})); }
+        if (bonus4) { bonus4.value = String(info.extra.bonus || 0); bonus4.dispatchEvent(new Event('input',{bubbles:true})); bonus4.dispatchEvent(new Event('change',{bubbles:true})); }
+        // mark per-slot pending so that when this slot hits we will roll its extra box
+        try { pendingExtrasPerSlot[i] = !!(info.extra && plusDetected); } catch (e) { /* ignore */ }
+      }
     }
     return true;
   }
